@@ -125,6 +125,8 @@ export default function App() {
   const [errorCell, setErrorCell] = useState<GridCoord | null>(null);
   const [solvedPath, setSolvedPath] = useState<PathCellStep[] | null>(null);
   const [trainPhase, setTrainPhase] = useState<TrainRunPhase>('idle');
+  const [trainSpeed, setTrainSpeed] = useState<number>(1.0);
+  const [honkTrigger, setHonkTrigger] = useState<number>(0);
 
   // Active Bridge Builder challenge state
   const [bridgeState, setBridgeState] = useState<BridgeBoardState>(() =>
@@ -175,6 +177,13 @@ export default function App() {
   const sendCameraCommand = useCallback((type: CameraControlCommand['type']) => {
     audio.playClick();
     setCameraCommand((prev) => ({ type, seq: (prev?.seq ?? 0) + 1 }));
+  }, [audio]);
+
+  // Interactive train horn & joyful locomotive hop!
+  const handleHonkTrain = useCallback(() => {
+    audio.unlockAudio();
+    audio.playWhistle();
+    setHonkTrigger((n) => n + 1);
   }, [audio]);
 
   // Keep document.body.dataset.state strictly synced
@@ -249,8 +258,8 @@ export default function App() {
         setObjectiveMessage('Amazing! You Built the Railway!');
         audio.playCorrectConnect();
         window.setTimeout(() => {
-          audio.playWhistle();
-        }, 280);
+          audio.playTrainStartMusic();
+        }, 260);
       }
     },
     [audio],
@@ -566,7 +575,7 @@ export default function App() {
     setTrainPhase('celebrate_start');
     setCameraMode('follow');
     setObjectiveMessage('Choo Choo! Crossing your brand-new bridge!');
-    audio.playWhistle();
+    audio.playTrainStartMusic();
   }, [audio]);
 
   const handleBridgeBuildAnimDone = useCallback(() => {
@@ -612,7 +621,7 @@ export default function App() {
 
   const handleTrainArrived = useCallback(() => {
     setTrainPhase('arrived');
-    audio.playArrival();
+    audio.playTrainEndMusic();
 
     if (screenRef.current === 'bridge') {
       const bState = bridgeStateRef.current;
@@ -688,13 +697,16 @@ export default function App() {
         if (e.key === 'r' || e.key === 'R') {
           e.preventDefault();
           handleRotateSelected();
+        } else if (e.key === 'h' || e.key === 'H') {
+          e.preventDefault();
+          handleHonkTrain();
         }
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [audio, celebrationData, handleRotateSelected, isPaused, screen, showSettings]);
+  }, [audio, celebrationData, handleHonkTrain, handleRotateSelected, isPaused, screen, showSettings]);
 
   const sceneMode: SceneMode =
     screen === 'playing'
@@ -745,6 +757,8 @@ export default function App() {
         draggingBridgePart={draggingBridgePart}
         bridgeHintSlotId={bridgeHintSlotId}
         bridgeBuildTrigger={bridgeBuildTrigger}
+        trainSpeedMultiplier={trainSpeed}
+        honkTrigger={honkTrigger}
         onCellPlace={handleCellPlace}
         onCellRotate={handleCellRotate}
         onCellRemove={handleCellRemove}
@@ -879,6 +893,7 @@ export default function App() {
           selectedTrackType={selectedTrackType}
           selectedRotation={selectedRotation}
           removeMode={removeMode}
+          trainSpeed={trainSpeed}
           onHome={() => {
             audio.playClick();
             setScreen('menu');
@@ -893,6 +908,11 @@ export default function App() {
           onCameraRotateLeft={() => sendCameraCommand('rotate_left')}
           onCameraRotateRight={() => sendCameraCommand('rotate_right')}
           onCameraReset={() => sendCameraCommand('reset')}
+          onHonkTrain={handleHonkTrain}
+          onChangeTrainSpeed={(spd) => {
+            audio.playClick();
+            setTrainSpeed(spd);
+          }}
           onToggleSound={() => {
             const next = !progress.settings.sfxEnabled;
             updateSettings({
@@ -941,6 +961,7 @@ export default function App() {
           selectedRotation={selectedBridgeRotation}
           removeMode={removeMode}
           isBuildingAnim={isBridgeBuildingAnim}
+          trainSpeed={trainSpeed}
           onHome={() => {
             audio.playClick();
             setScreen('menu');
@@ -955,6 +976,11 @@ export default function App() {
           onCameraRotateLeft={() => sendCameraCommand('rotate_left')}
           onCameraRotateRight={() => sendCameraCommand('rotate_right')}
           onCameraReset={() => sendCameraCommand('reset')}
+          onHonkTrain={handleHonkTrain}
+          onChangeTrainSpeed={(spd) => {
+            audio.playClick();
+            setTrainSpeed(spd);
+          }}
           onToggleSound={() => {
             const next = !progress.settings.sfxEnabled;
             updateSettings({
@@ -1068,6 +1094,26 @@ export default function App() {
             screen === 'bridge'
               ? `Bridge Challenge ${bridgeState.level.order} Complete!`
               : undefined
+          }
+          stickerTitle={
+            screen === 'bridge'
+              ? bridgeState.level.order >= 8
+                ? 'Curved Bridge Architect'
+                : 'Master Bridge Hero'
+              : currentLevel.world === 'snowy'
+                ? 'Snowy Express Captain'
+                : currentLevel.world === 'forest'
+                  ? 'Magical Forest Guide'
+                  : currentLevel.world === 'mountain'
+                    ? 'Mountain Tunnel Pro'
+                    : currentLevel.world === 'river'
+                      ? 'River Valley Conductor'
+                      : 'Golden Railway Conductor'
+          }
+          stickerSubtitle={
+            celebrationData.earnedStars === 3
+              ? 'Perfect 3-Star Journey!'
+              : 'Every passenger arrived with a smile!'
           }
           nextButtonLabel={screen === 'bridge' ? 'Next Bridge' : 'Next Level'}
           earnedStars={celebrationData.earnedStars}

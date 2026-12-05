@@ -12,6 +12,8 @@ export interface AudioController {
   playChug: () => void;
   playArrival: () => void;
   playCelebration: () => void;
+  playTrainStartMusic: () => void;
+  playTrainEndMusic: () => void;
   playReward: () => void;
   playBridgePartPlace: (partType: string) => void;
   playBridgeBuild: () => void;
@@ -249,6 +251,98 @@ export function useAudio(musicEnabled: boolean, sfxEnabled: boolean): AudioContr
     });
   }, [playTone]);
 
+  // Helper that plays musical notes whenever either Music OR SFX is enabled
+  const playMusicNote = useCallback(
+    (
+      freq: number,
+      duration: number,
+      type: OscillatorType = 'triangle',
+      volume = 0.12,
+      delay = 0,
+    ) => {
+      if (!musicRef.current && !sfxRef.current) return;
+      const ctx = ensureContext();
+      if (!ctx || ctx.state !== 'running') return;
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume, now + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.03);
+    },
+    [ensureContext],
+  );
+
+  const playTrainStartMusic = useCallback(() => {
+    // Joyful "All Aboard!" Train Departure Song: warm steam whistle + bouncy rolling railroad melody!
+    // 1. Two-tone cheerful train whistle intro ("Choo-Choo!")
+    const whistleChord = (t: number, dur: number) => {
+      playMusicNote(587.33, dur, 'triangle', 0.11, t);
+      playMusicNote(739.99, dur, 'sine', 0.08, t);
+      playMusicNote(880.0, dur, 'sine', 0.07, t);
+    };
+    whistleChord(0.0, 0.22);
+    whistleChord(0.28, 0.34);
+
+    // 2. Bouncy railroad chug-along calliope melody (C major bright fanfare)
+    const lead: Array<[number, number, number]> = [
+      [523.25, 0.65, 0.18], // C5
+      [659.25, 0.82, 0.18], // E5
+      [783.99, 0.99, 0.18], // G5
+      [1046.5, 1.16, 0.26], // C6
+      [880.0, 1.42, 0.16],  // A5
+      [783.99, 1.58, 0.18], // G5
+      [659.25, 1.76, 0.18], // E5
+      [783.99, 1.94, 0.36], // G5!
+    ];
+    for (const [freq, delay, dur] of lead) {
+      playMusicNote(freq, dur, 'triangle', 0.12, delay);
+    }
+    // Walking bouncy train bassline
+    const bassLine: Array<[number, number]> = [
+      [261.63, 0.65],
+      [196.0, 0.99],
+      [261.63, 1.16],
+      [220.0, 1.42],
+      [196.0, 1.76],
+      [261.63, 1.94],
+    ];
+    for (const [freq, delay] of bassLine) {
+      playMusicNote(freq, 0.28, 'sine', 0.09, delay);
+    }
+  }, [playMusicNote]);
+
+  const playTrainEndMusic = useCallback(() => {
+    // Festive Station Arrival & Victory Train Song: brass station bell + joyful storybook victory tune!
+    // 1. Classic Station Bell "Ding-Ding!"
+    playMusicNote(1046.5, 0.42, 'sine', 0.13, 0.0);
+    playMusicNote(1318.51, 0.48, 'sine', 0.12, 0.16);
+
+    // 2. Happy Station Arrival Melody
+    const victoryLead: Array<[number, number, number]> = [
+      [523.25, 0.38, 0.16], // C5
+      [659.25, 0.54, 0.16], // E5
+      [783.99, 0.7, 0.18],  // G5
+      [880.0, 0.88, 0.16],  // A5
+      [783.99, 1.04, 0.18], // G5
+      [1046.5, 1.24, 0.55], // C6 triumphant finish!
+    ];
+    for (const [freq, delay, dur] of victoryLead) {
+      playMusicNote(freq, dur, 'triangle', 0.13, delay);
+    }
+    // Warm final shimmering C-major chord
+    playMusicNote(523.25, 0.65, 'sine', 0.08, 1.24);
+    playMusicNote(659.25, 0.65, 'sine', 0.08, 1.24);
+    playMusicNote(783.99, 0.65, 'sine', 0.08, 1.24);
+    playMusicNote(261.63, 0.7, 'sine', 0.09, 1.24);
+  }, [playMusicNote]);
+
   const playReward = useCallback(() => {
     playTone(783.99, 0.14, 'sine', 0.14, 0);
     playTone(987.77, 0.14, 'sine', 0.14, 0.09);
@@ -312,6 +406,8 @@ export function useAudio(musicEnabled: boolean, sfxEnabled: boolean): AudioContr
     playChug,
     playArrival,
     playCelebration,
+    playTrainStartMusic,
+    playTrainEndMusic,
     playReward,
     playBridgePartPlace,
     playBridgeBuild,

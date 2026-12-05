@@ -255,13 +255,12 @@ export function buildTrackPieceGroup(
       group.add(glow);
     }
   } else if (type === 'curve') {
-    // Curved ballast ribbon
+    // Curved quarter-circle ballast ribbon strictly inside the tile from NORTH (0, -half) to EAST (+half, 0)
     const ballastRing = new THREE.Mesh(
-      new THREE.RingGeometry(half - 0.68, half + 0.68, 18, 1, Math.PI / 2, Math.PI / 2),
+      new THREE.RingGeometry(half - 0.68, half + 0.68, 22, 1, Math.PI, Math.PI / 2),
       pick(mats.ballastMat),
     );
     ballastRing.rotation.x = -Math.PI / 2;
-    ballastRing.rotation.z = Math.PI; // Maps ring quarter into (-X, +Z) relative to corner (+half, -half)
     ballastRing.position.set(half, 0.04, -half);
     ballastRing.receiveShadow = true;
     group.add(ballastRing);
@@ -295,11 +294,10 @@ export function buildTrackPieceGroup(
 
     if (!overrideMat) {
       const glowArc = new THREE.Mesh(
-        new THREE.RingGeometry(half - 0.45, half + 0.45, 18, 1, Math.PI / 2, Math.PI / 2),
+        new THREE.RingGeometry(half - 0.45, half + 0.45, 22, 1, Math.PI, Math.PI / 2),
         mats.glowMat,
       );
       glowArc.rotation.x = -Math.PI / 2;
-      glowArc.rotation.z = Math.PI;
       glowArc.position.set(half, 0.11, -half);
       group.add(glowArc);
     }

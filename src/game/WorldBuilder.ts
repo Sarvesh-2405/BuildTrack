@@ -163,14 +163,108 @@ export function buildLivingWorld(
   groundGeo.rotateX(-Math.PI / 2);
   const posAttr = groundGeo.attributes.position;
 
+  // 0. Rich Storybook Sky Gradient Dome & Warm Glowing Sun Disc
+  const skyDomeGeo = trackGeo(new THREE.SphereGeometry(165, 24, 14));
+  const skyPos = skyDomeGeo.attributes.position;
+  const skyColors = new Float32Array(skyPos.count * 3);
+  const topCol = new THREE.Color(theme.skyTop);
+  const horCol = new THREE.Color(theme.skyHorizon);
+  const tmpCol = new THREE.Color();
+  for (let i = 0; i < skyPos.count; i++) {
+    const ny = THREE.MathUtils.clamp((skyPos.getY(i) + 15) / 150, 0, 1);
+    tmpCol.copy(horCol).lerp(topCol, Math.pow(ny, 0.72));
+    skyColors[i * 3] = tmpCol.r;
+    skyColors[i * 3 + 1] = tmpCol.g;
+    skyColors[i * 3 + 2] = tmpCol.b;
+  }
+  skyDomeGeo.setAttribute('color', new THREE.BufferAttribute(skyColors, 3));
+  const skyDomeMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      side: THREE.BackSide,
+      fog: false,
+      depthWrite: false,
+    }),
+  );
+  const skyDome = new THREE.Mesh(skyDomeGeo, skyDomeMat);
+  group.add(skyDome);
+
+  // Warm Storybook Sun & Soft Halo
+  const sunGroup = new THREE.Group();
+  sunGroup.position.set(52, 46, -88);
+  const sunCore = new THREE.Mesh(
+    trackGeo(new THREE.SphereGeometry(5.5, 16, 12)),
+    trackMat(
+      new THREE.MeshBasicMaterial({
+        color: world === 'forest' ? 0xf3d9fa : 0xfff3b0,
+        fog: false,
+      }),
+    ),
+  );
+  const sunHalo = new THREE.Mesh(
+    trackGeo(new THREE.SphereGeometry(9.2, 16, 12)),
+    trackMat(
+      new THREE.MeshBasicMaterial({
+        color: world === 'forest' ? 0xd0bfff : 0xffe066,
+        transparent: true,
+        opacity: 0.24,
+        fog: false,
+        depthWrite: false,
+      }),
+    ),
+  );
+  sunGroup.add(sunCore, sunHalo);
+  group.add(sunGroup);
+
+  // Cheerful Floating Hot-Air Balloons in the Distant Sky (adds playful depth for kids!)
+  const balloons: Array<{ mesh: THREE.Group; baseX: number; baseY: number; baseZ: number; phase: number; speed: number }> = [];
+  const balloonPalettes = [
+    [0xff595e, 0xffca3a],
+    [0x3b82f6, 0x90e0ef],
+    [0xa855f7, 0xff924c],
+  ];
+  const balloonCoords: Array<[number, number, number]> = [
+    [-28, 17, -34],
+    [32, 19, -40],
+    [4, 22, -52],
+  ];
+  balloonCoords.forEach(([bx, by, bz], idx) => {
+    const bGroup = new THREE.Group();
+    const [colA, colB] = balloonPalettes[idx % balloonPalettes.length];
+    const envMatA = trackMat(new THREE.MeshStandardMaterial({ color: colA, roughness: 0.45 }));
+    const envMatB = trackMat(new THREE.MeshStandardMaterial({ color: colB, roughness: 0.45 }));
+    const basketMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x9c6644, roughness: 0.85 }));
+
+    const envelope = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(1.75, 14, 12)), envMatA);
+    envelope.scale.set(1, 1.22, 1);
+    envelope.position.y = 1.6;
+    const stripeBand = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.74, 1.56, 0.72, 14)), envMatB);
+    stripeBand.position.y = 1.5;
+    const neck = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.65, 0.45, 0.55, 10)), envMatB);
+    neck.position.y = -0.22;
+    const basket = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.76, 0.58, 0.76)), basketMat);
+    basket.position.y = -1.1;
+    bGroup.add(envelope, stripeBand, neck, basket);
+    bGroup.position.set(bx, by, bz);
+    group.add(bGroup);
+    balloons.push({ mesh: bGroup, baseX: bx, baseY: by, baseZ: bz, phase: idx * 2.1, speed: 0.22 + idx * 0.05 });
+  });
+
   // If this is a Bridge Builder level, depress the terrain directly under the bridge gap so the river/valley gorge is deeply visible!
   let gapMinX = 999;
   let gapMaxX = -999;
+  let gapMinZ = 999;
+  let gapMaxZ = -999;
+  const isHorizontalLagoonBridge = bridgeLevel?.order === 10;
+  const isCornerBayBridge = bridgeLevel?.order === 8;
+
   if (bridgeLevel) {
     for (const gc of bridgeLevel.gapCells) {
       const wp = gridToWorld(gc.x, gc.z, gridSize);
       gapMinX = Math.min(gapMinX, wp.x - TILE_SIZE * 0.52);
       gapMaxX = Math.max(gapMaxX, wp.x + TILE_SIZE * 0.52);
+      gapMinZ = Math.min(gapMinZ, wp.z - TILE_SIZE * 0.52);
+      gapMaxZ = Math.max(gapMaxZ, wp.z + TILE_SIZE * 0.52);
     }
   }
 
@@ -179,14 +273,31 @@ export function buildLivingWorld(
     const vz = posAttr.getZ(i);
     let y = sampleLandscapeHeight(vx, vz, boardHalf, world);
 
-    // Carve natural river/canyon channel extending North-South across the map for Bridge Builder challenges!
-    if (bridgeLevel && vx > gapMinX - 1.2 && vx < gapMaxX + 1.2 && Math.abs(vz) < 70) {
-      const center = (gapMinX + gapMaxX) * 0.5;
-      const halfW = (gapMaxX - gapMinX) * 0.5 + 0.5;
-      const d = Math.abs(vx - center) / halfW;
-      if (d < 1.15) {
-        const carve = Math.cos(Math.min(1, d) * Math.PI * 0.5);
-        y = Math.min(y, -0.06 - carve * 2.1);
+    if (bridgeLevel) {
+      if (isHorizontalLagoonBridge && vz > gapMinZ - 1.2 && vz < gapMaxZ + 1.2 && Math.abs(vx) < 70) {
+        const centerZ = (gapMinZ + gapMaxZ) * 0.5;
+        const halfH = (gapMaxZ - gapMinZ) * 0.5 + 0.6;
+        const d = Math.abs(vz - centerZ) / halfH;
+        if (d < 1.15) {
+          const carve = Math.cos(Math.min(1, d) * Math.PI * 0.5);
+          y = Math.min(y, -0.06 - carve * 2.1);
+        }
+      } else if (isCornerBayBridge && vx > gapMinX - 0.8 && vz < gapMaxZ + 0.8 && vx < 70 && vz > -70) {
+        const dx = Math.max(0, gapMinX - vx);
+        const dz = Math.max(0, vz - gapMaxZ);
+        const d = Math.hypot(dx, dz) / 1.4;
+        if (d < 1.1) {
+          const carve = Math.cos(Math.min(1, d) * Math.PI * 0.5);
+          y = Math.min(y, -0.06 - carve * 2.0);
+        }
+      } else if (vx > gapMinX - 1.2 && vx < gapMaxX + 1.2 && Math.abs(vz) < 70) {
+        const center = (gapMinX + gapMaxX) * 0.5;
+        const halfW = (gapMaxX - gapMinX) * 0.5 + 0.5;
+        const d = Math.abs(vx - center) / halfW;
+        if (d < 1.15) {
+          const carve = Math.cos(Math.min(1, d) * Math.PI * 0.5);
+          y = Math.min(y, -0.06 - carve * 2.1);
+        }
       }
     }
     posAttr.setY(i, y);
@@ -231,40 +342,12 @@ export function buildLivingWorld(
     }),
   );
 
-  // 2. Toy Wooden Board Frame & Interactive Puzzle Grid (Standard Railway Mode OR Bridge Builder Mode)
-  const frameW = gridSize * TILE_SIZE + 0.74;
-  const frameMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: isSnowy ? 0x9c6e46 : 0xffffff,
-      map: textures.woodAlbedo,
-      roughness: 0.72,
-      metalness: 0.04,
-    }),
-  );
-
-  if (level || bridgeLevel) {
-    const rimThickness = 0.34;
-    const rimH = 0.24;
-    const rimGeos = [
-      { w: frameW, d: rimThickness, x: 0, z: -frameW / 2 + rimThickness / 2 },
-      { w: frameW, d: rimThickness, x: 0, z: frameW / 2 - rimThickness / 2 },
-      { w: rimThickness, d: frameW - rimThickness * 2, x: -frameW / 2 + rimThickness / 2, z: 0 },
-      { w: rimThickness, d: frameW - rimThickness * 2, x: frameW / 2 - rimThickness / 2, z: 0 },
-    ];
-    for (const r of rimGeos) {
-      const m = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(r.w, rimH, r.d)), frameMat);
-      m.position.set(r.x, 0.04, r.z);
-      m.receiveShadow = true;
-      m.castShadow = true;
-      group.add(m);
-    }
-  }
-
+  // 2. Open Seamless Interactive Puzzle Grid (No Wooden Boundary Walls)
   const grassTileMatA = trackMat(
     new THREE.MeshStandardMaterial({
       color: isSnowy
         ? 0xdceeff
-        : new THREE.Color(theme.groundColor).offsetHSL(0, 0.06, -0.08),
+        : new THREE.Color(theme.groundColor).offsetHSL(0, 0.03, -0.02),
       roughness: isSnowy ? 0.75 : 0.92,
     }),
   );
@@ -272,11 +355,11 @@ export function buildLivingWorld(
     new THREE.MeshStandardMaterial({
       color: isSnowy
         ? 0xcce4fa
-        : new THREE.Color(theme.groundColor).offsetHSL(0, 0.03, -0.13),
+        : new THREE.Color(theme.groundColor).offsetHSL(0, 0.02, -0.055),
       roughness: isSnowy ? 0.78 : 0.92,
     }),
   );
-  const tileGeo = trackGeo(new THREE.BoxGeometry(TILE_SIZE - 0.08, 0.04, TILE_SIZE - 0.08));
+  const tileGeo = trackGeo(new THREE.BoxGeometry(TILE_SIZE, 0.025, TILE_SIZE));
 
   if (level) {
     const terrainMap = new Map<string, TerrainType>();
@@ -302,12 +385,15 @@ export function buildLivingWorld(
       new THREE.MeshStandardMaterial({
         color: 0xffe066,
         emissive: 0xffb703,
-        emissiveIntensity: 0.48,
+        emissiveIntensity: 0.22,
         roughness: 0.45,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.26,
       }),
     );
+    // Show subtle low-opacity guide outlines ONLY on the first 3 onboarding levels!
+    // On Levels 4+, guides stay hidden until the player clicks Hint.
+    const showDefaultGuides = level.id <= 3;
 
     const solutionSet = new Set(level.solution.map((s) => `${s.x},${s.z}`));
     const fixedSet = new Set([
@@ -382,7 +468,7 @@ export function buildLivingWorld(
         group.add(tileMesh);
         interactableTiles.push(tileMesh);
 
-        if (solutionSet.has(`${x},${z}`)) {
+        if (showDefaultGuides && solutionSet.has(`${x},${z}`)) {
           const ring = new THREE.Mesh(
             trackGeo(new THREE.RingGeometry(0.76, 0.92, 4)),
             slotBorderMat,
@@ -395,8 +481,14 @@ export function buildLivingWorld(
       }
     }
   } else if (bridgeLevel) {
-    // Bridge Builder Board: solid land banks on either side of a dramatic deep river/valley gap!
+    // Bridge Builder Board: solid land banks surrounding a dramatic river, bending bay, lagoon, or mountain gorge!
     const gapXs = new Set(bridgeLevel.gapCells.map((c) => c.x));
+    const gapKeySet = new Set(bridgeLevel.gapCells.map((c) => `${c.x},${c.z}`));
+    const protectedLand = new Set<string>([
+      `${bridgeLevel.start.x},${bridgeLevel.start.z}`,
+      `${bridgeLevel.end.x},${bridgeLevel.end.z}`,
+      ...bridgeLevel.approachCells.map((c) => `${c.x},${c.z}`),
+    ]);
     const isDryValley =
       bridgeLevel.gapKind === 'deep_valley' || bridgeLevel.gapKind === 'mountain_gorge';
 
@@ -408,13 +500,21 @@ export function buildLivingWorld(
       }),
     );
 
+    const isCellGapWater = (x: number, z: number): boolean => {
+      if (gapKeySet.has(`${x},${z}`)) return true;
+      if (protectedLand.has(`${x},${z}`)) return false;
+      if (isHorizontalLagoonBridge) return z === 3;
+      if (isCornerBayBridge) return x >= 2 && z <= 2;
+      return gapXs.has(x);
+    };
+
     for (let z = 0; z < gridSize; z++) {
       for (let x = 0; x < gridSize; x++) {
         const wpos = gridToWorld(x, z, gridSize);
-        const isGapColumn = gapXs.has(x);
+        const isGapCell = isCellGapWater(x, z);
         const isChecker = (x + z) % 2 === 0;
 
-        if (isGapColumn) {
+        if (isGapCell) {
           // Deep river or rocky gorge floor
           const floor = new THREE.Mesh(
             trackGeo(new THREE.BoxGeometry(TILE_SIZE + 0.04, 0.14, TILE_SIZE + 0.04)),
@@ -451,17 +551,37 @@ export function buildLivingWorld(
       }
     }
 
-    // Extend the bridge river/canal gracefully beyond the board to north and south!
+    // Extend the bridge river/lagoon gracefully beyond the board!
     const gapCenterX = (gapMinX + gapMaxX) * 0.5;
+    const gapCenterZ = (gapMinZ + gapMaxZ) * 0.5;
     const gapWidth = Math.max(TILE_SIZE * 2, gapMaxX - gapMinX + 0.2);
+    const gapDepth = Math.max(TILE_SIZE * 1.4, gapMaxZ - gapMinZ + 0.2);
     if (!isDryValley) {
-      const extRiver = new THREE.Mesh(
-        trackGeo(new THREE.PlaneGeometry(gapWidth, 128)),
-        waterMat,
-      );
-      extRiver.rotation.x = -Math.PI / 2;
-      extRiver.position.set(gapCenterX, -1.14, 0);
-      group.add(extRiver);
+      if (isHorizontalLagoonBridge) {
+        const extLagoon = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(128, gapDepth + 0.8)),
+          waterMat,
+        );
+        extLagoon.rotation.x = -Math.PI / 2;
+        extLagoon.position.set(0, -1.14, gapCenterZ);
+        group.add(extLagoon);
+      } else if (isCornerBayBridge) {
+        const extBay = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(66, 66)),
+          waterMat,
+        );
+        extBay.rotation.x = -Math.PI / 2;
+        extBay.position.set(gapMinX + 33, -1.14, gapMaxZ - 33);
+        group.add(extBay);
+      } else {
+        const extRiver = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(gapWidth, 128)),
+          waterMat,
+        );
+        extRiver.rotation.x = -Math.PI / 2;
+        extRiver.position.set(gapCenterX, -1.14, 0);
+        group.add(extRiver);
+      }
     }
   }
 
@@ -717,22 +837,32 @@ export function buildLivingWorld(
             ? [0x2d6a5e, 0x3c7d70, 0xd9eefc, 0xe8f5ff]
             : [0x2ec4b6, 0x8b5cf6, 0x38b000, 0xd946ef];
 
+  const isOverBridgeWater = (wx: number, wz: number): boolean => {
+    if (!bridgeLevel) return false;
+    if (isHorizontalLagoonBridge) return wz > gapMinZ - 2.6 && wz < gapMaxZ + 2.6;
+    if (isCornerBayBridge) return wx > gapMinX - 2.6 && wz < gapMaxZ + 2.6;
+    return wx > gapMinX - 2.6 && wx < gapMaxX + 2.6;
+  };
+
   const treeTransforms: Array<{ x: number; y: number; z: number; s: number; phase: number }> = [];
   for (let i = 0; i < treeCount; i++) {
     let tx = 0;
     let tz = 0;
-    for (let tries = 0; tries < 6; tries++) {
+    let validSpot = false;
+    for (let tries = 0; tries < 10; tries++) {
       const angle = rand() * Math.PI * 2;
       const minRadius = boardHalf + 3.8;
       const r = minRadius + Math.pow(rand(), 0.85) * 56;
       tx = Math.cos(angle) * r;
       tz = Math.sin(angle) * r;
-      // Avoid placing trees inside the scenic lake or bridge canal
+      // Avoid placing trees inside the scenic lake or bridge water bays
       const distLake = Math.hypot(tx - lakeCenter.x, tz - lakeCenter.z);
-      const inGap = bridgeLevel && tx > gapMinX - 2.4 && tx < gapMaxX + 2.4;
-      if (distLake > 15.5 && !inGap) break;
+      if (distLake > 15.5 && !isOverBridgeWater(tx, tz)) {
+        validSpot = true;
+        break;
+      }
     }
-    const ty = sampleLandscapeHeight(tx, tz, boardHalf, world);
+    const ty = validSpot ? sampleLandscapeHeight(tx, tz, boardHalf, world) : -30;
     const s = 0.85 + rand() * 0.72;
     treeTransforms.push({ x: tx, y: ty, z: tz, s, phase: rand() * Math.PI * 2 });
 
@@ -774,14 +904,24 @@ export function buildLivingWorld(
         : [0xff6b6b, 0xffd43b, 0xffffff, 0xff922b, 0xda77f2];
 
   for (let i = 0; i < flowerCount; i++) {
-    const angle = rand() * Math.PI * 2;
-    const r = boardHalf + 1.8 + rand() * 34;
-    const fx = Math.cos(angle) * r;
-    const fz = Math.sin(angle) * r;
-    const fy = sampleLandscapeHeight(fx, fz, boardHalf, world) + 0.14;
+    let fx = 0;
+    let fz = 0;
+    let ok = false;
+    for (let tries = 0; tries < 8; tries++) {
+      const angle = rand() * Math.PI * 2;
+      const r = boardHalf + 1.8 + rand() * 34;
+      fx = Math.cos(angle) * r;
+      fz = Math.sin(angle) * r;
+      const distLake = Math.hypot(fx - lakeCenter.x, fz - lakeCenter.z);
+      if (distLake > 15.0 && !isOverBridgeWater(fx, fz)) {
+        ok = true;
+        break;
+      }
+    }
+    const fy = ok ? sampleLandscapeHeight(fx, fz, boardHalf, world) + 0.14 : -30;
     _dummy.position.set(fx, fy, fz);
     _dummy.rotation.set(0, rand() * Math.PI, 0);
-    _dummy.scale.setScalar(0.75 + rand() * 0.75);
+    _dummy.scale.setScalar(ok ? 0.75 + rand() * 0.75 : 0.001);
     _dummy.updateMatrix();
     flowersInst.setMatrixAt(i, _dummy.matrix);
     _color.setHex(flowerPalette[Math.floor(rand() * flowerPalette.length)]);
@@ -802,7 +942,7 @@ export function buildLivingWorld(
     const rad = boardHalf + 5.2;
     const fx = Math.cos(ang) * rad;
     const fz = Math.sin(ang) * rad;
-    if (bridgeLevel && fx > gapMinX - 2 && fx < gapMaxX + 2) continue;
+    if (isOverBridgeWater(fx, fz)) continue;
     fg.position.set(fx, sampleLandscapeHeight(fx, fz, boardHalf, world) + 0.05, fz);
     fg.rotation.y = -ang;
     for (const px of [-1.1, 0, 1.1]) {
@@ -833,7 +973,7 @@ export function buildLivingWorld(
     const hx = Math.cos(angle) * r;
     const hz = Math.sin(angle) * r;
     if (Math.hypot(hx - lakeCenter.x, hz - lakeCenter.z) < 15) continue;
-    if (bridgeLevel && hx > gapMinX - 2.6 && hx < gapMaxX + 2.6) continue;
+    if (isOverBridgeWater(hx, hz)) continue;
 
     const hy = sampleLandscapeHeight(hx, hz, boardHalf, world);
     const house = new THREE.Group();
@@ -1038,7 +1178,7 @@ export function buildLivingWorld(
     const rad = boardHalf + 2.8 + rand() * 5.2;
     const ax = Math.cos(ang) * rad;
     const az = Math.sin(ang) * rad;
-    if (bridgeLevel && ax > gapMinX - 2 && ax < gapMaxX + 2) continue;
+    if (isOverBridgeWater(ax, az)) continue;
     const ay = sampleLandscapeHeight(ax, az, boardHalf, world) + 0.04;
     aGroup.position.set(ax, ay, az);
     aGroup.rotation.y = rand() * Math.PI * 2;
@@ -1249,6 +1389,13 @@ export function buildLivingWorld(
       c.mesh.position.x += c.speed * dt;
       if (c.mesh.position.x > 74) c.mesh.position.x = -74;
       c.mesh.position.y = c.baseY + Math.sin(elapsed * 0.55 + c.phase) * 0.3;
+    }
+
+    // Gently bobbing hot-air balloons
+    for (const b of balloons) {
+      b.mesh.position.y = b.baseY + Math.sin(elapsed * 0.75 + b.phase) * 1.1;
+      b.mesh.position.x = b.baseX + Math.sin(elapsed * b.speed + b.phase) * 3.5;
+      b.mesh.rotation.y = Math.sin(elapsed * 0.4 + b.phase) * 0.35;
     }
 
     // Soaring birds & fluttering butterflies

@@ -80,6 +80,8 @@ export interface GameSceneProps {
   draggingBridgePart?: { partType: BridgePartType; rotation: RotationStep } | null;
   bridgeHintSlotId?: string | null;
   bridgeBuildTrigger?: number;
+  trainSpeedMultiplier?: number;
+  honkTrigger?: number;
   onCellPlace: (x: number, z: number, type: PlaceableTrackType, rotation: RotationStep) => void;
   onCellRotate: (x: number, z: number) => void;
   onCellRemove: (x: number, z: number) => void;
@@ -162,6 +164,7 @@ export function GameScene(props: GameSceneProps) {
     syncHighlights: () => void;
     syncSolvedRun: () => void;
     triggerBridgeBuildAnim: () => void;
+    triggerTrainHonk: () => void;
     applyCameraCommand: (cmd: CameraControlCommand) => void;
     syncQuality: () => void;
   } | null>(null);
@@ -178,7 +181,7 @@ export function GameScene(props: GameSceneProps) {
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.96;
+    renderer.toneMappingExposure = 1.05;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = !isSoftwareGl && propsRef.current.graphicsQuality !== 'low';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -196,7 +199,7 @@ export function GameScene(props: GameSceneProps) {
       (container.clientWidth || window.innerWidth) /
         Math.max(1, container.clientHeight || window.innerHeight),
       0.2,
-      340,
+      400,
     );
     camera.position.set(0, 4.2, 12.2);
     camera.lookAt(0, 1.3, 0);
@@ -206,17 +209,17 @@ export function GameScene(props: GameSceneProps) {
     scene.environment = envTarget.texture;
     pmremGenerator.dispose();
 
-    const hemiLight = new THREE.HemisphereLight(0x9ad8ff, 0x4b7838, 0.72);
+    const hemiLight = new THREE.HemisphereLight(0xb4e4ff, 0x5b8f44, 0.86);
     hemiLight.position.set(0, 40, 0);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfff1cc, 1.28);
-    sunLight.position.set(16, 26, 14);
+    const sunLight = new THREE.DirectionalLight(0xfff5d9, 1.38);
+    sunLight.position.set(18, 28, 16);
     sunLight.castShadow = !isSoftwareGl && propsRef.current.graphicsQuality !== 'low';
     sunLight.shadow.mapSize.set(1024, 1024);
     sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 85;
-    const d = 20;
+    sunLight.shadow.camera.far = 90;
+    const d = 22;
     sunLight.shadow.camera.left = -d;
     sunLight.shadow.camera.right = d;
     sunLight.shadow.camera.top = d;
@@ -225,7 +228,7 @@ export function GameScene(props: GameSceneProps) {
     sunLight.shadow.normalBias = 0.025;
     scene.add(sunLight);
 
-    const rimLight = new THREE.DirectionalLight(0xc2e0ff, 0.45);
+    const rimLight = new THREE.DirectionalLight(0xd4ecff, 0.52);
     rimLight.position.set(-16, 12, -16);
     scene.add(rimLight);
 
@@ -314,6 +317,7 @@ export function GameScene(props: GameSceneProps) {
     let bridgeBuildProgress = 1;
     let bridgeBuildDoneNotified = false;
     let drawbridgeAngle = 0; // 0 = lowered flush, ~0.72 rad = raised
+    let honkBounce = 0; // Joyful hop animation when kids honk the train horn!
 
     // Hover & ghost tracking
     let lastGhostKey = '';
@@ -458,10 +462,10 @@ export function GameScene(props: GameSceneProps) {
       } else {
         clearGroup(menuLoopContainer);
         const span = (p.level?.gridSize ?? 6) * TILE_SIZE;
-        camPosCurrent.set(0, span * 0.82, span * 0.98);
-        camPosTarget.set(0, span * 0.82, span * 0.98);
-        camLookCurrent.set(0, -0.2, 0.6);
-        camLookTarget.set(0, -0.2, 0.6);
+        camPosCurrent.set(0, span * 0.9, span * 1.12);
+        camPosTarget.set(0, span * 0.9, span * 1.12);
+        camLookCurrent.set(0, -0.2, 1.05);
+        camLookTarget.set(0, -0.2, 1.05);
       }
 
       orbitYaw = 0;
@@ -588,8 +592,10 @@ export function GameScene(props: GameSceneProps) {
         );
         const pulseMesh = slotGroup.getObjectByName('slotPulseMesh');
         if (pulseMesh) {
-          // Hide glowing silhouette once filled unless it's hinted for rotation!
-          pulseMesh.visible = !placed || isHinted;
+          // Show subtle low-opacity snap guides ONLY on the first 2 bridge challenges;
+          // on Challenges 3+, keep guides hidden unless Hint is active!
+          const showDefaultBridgeGuide = bLvl.order <= 2;
+          pulseMesh.visible = isHinted || (showDefaultBridgeGuide && !placed);
         }
         bridgeSlotsContainer.add(slotGroup);
         interactableBridgeSlots.push(hitMesh);
@@ -665,6 +671,19 @@ export function GameScene(props: GameSceneProps) {
           p.bridgeState.level.gapCells[Math.floor(p.bridgeState.level.gapCells.length / 2)];
         const wp = gridToWorld(midCell.x, midCell.z, p.bridgeState.level.gridSize);
         currentWorldHandle.triggerCelebrationBurst(_vec3B.set(wp.x, 0.35, wp.z));
+      }
+    };
+
+    const triggerTrainHonk = () => {
+      honkBounce = 1;
+      if (currentTrainRig && currentWorldHandle) {
+        const smokeHex = getTrainById(propsRef.current.selectedTrainId).smokeColor;
+        for (let i = 0; i < 4; i++) {
+          _vec3A.copy(currentTrainRig.chimneyLocalPos);
+          _vec3A.y += i * 0.16;
+          currentTrainRig.group.localToWorld(_vec3A);
+          currentWorldHandle.spawnSmoke(_vec3A, smokeHex);
+        }
       }
     };
 
@@ -886,6 +905,7 @@ export function GameScene(props: GameSceneProps) {
       syncHighlights,
       syncSolvedRun,
       triggerBridgeBuildAnim,
+      triggerTrainHonk,
       applyCameraCommand,
       syncQuality,
     };
@@ -1450,15 +1470,19 @@ export function GameScene(props: GameSceneProps) {
             camLookTarget.set(panOffsetX, 0, panOffsetZ + 0.4);
           } else {
             const dist =
-              boardSpan * (p.sceneMode === 'bridge' ? 0.92 : 0.98) * orbitZoom;
+              boardSpan * (p.sceneMode === 'bridge' ? 0.96 : 1.12) * orbitZoom;
             const height =
-              boardSpan * (p.sceneMode === 'bridge' ? 0.56 : 0.82) * orbitZoom;
+              boardSpan * (p.sceneMode === 'bridge' ? 0.58 : 0.9) * orbitZoom;
             camPosTarget.set(
               panOffsetX + Math.sin(orbitYaw) * dist,
               height,
               panOffsetZ + Math.cos(orbitYaw) * dist,
             );
-            camLookTarget.set(panOffsetX, p.sceneMode === 'bridge' ? 0.15 : -0.2, panOffsetZ + 0.55);
+            camLookTarget.set(
+              panOffsetX,
+              p.sceneMode === 'bridge' ? 0.15 : -0.2,
+              panOffsetZ + (p.sceneMode === 'bridge' ? 0.75 : 1.05),
+            );
           }
         } else if (activePathData && currentTrainRig && !p.paused) {
           runElapsed += dt;
@@ -1489,7 +1513,8 @@ export function GameScene(props: GameSceneProps) {
             const progress = totalLen > 0 ? trainDistance / totalLen : 1;
             const accelFactor = THREE.MathUtils.smoothstep(progress, 0.0, 0.14);
             const decelFactor = 1 - THREE.MathUtils.smoothstep(progress, 0.82, 1.0);
-            const cruiseSpeed = p.sceneMode === 'bridge' ? 4.2 : 4.65;
+            const speedMult = p.trainSpeedMultiplier ?? 1.0;
+            const cruiseSpeed = (p.sceneMode === 'bridge' ? 4.2 : 4.65) * speedMult;
             const speed = Math.max(
               0.75,
               cruiseSpeed * (0.28 + 0.72 * Math.min(accelFactor, decelFactor)),
@@ -1500,7 +1525,8 @@ export function GameScene(props: GameSceneProps) {
             const moved = trainDistance - prevDist;
 
             const sample = sampleRailwayAtDistance(activePathData, trainDistance);
-            currentTrainRig.group.position.set(sample.x, 0.04, sample.z);
+            const hopY = honkBounce > 0 ? Math.sin(honkBounce * Math.PI) * 0.24 : 0;
+            currentTrainRig.group.position.set(sample.x, 0.04 + hopY, sample.z);
             currentTrainRig.group.rotation.y = shortestAngleLerp(
               currentTrainRig.group.rotation.y,
               sample.yaw,
@@ -1558,6 +1584,13 @@ export function GameScene(props: GameSceneProps) {
             );
             camLookTarget.set(trainPos.x + forwardX * 1.2, 0.75, trainPos.z + forwardZ * 1.2);
           }
+        }
+      }
+
+      if (honkBounce > 0 && !p.paused) {
+        honkBounce = Math.max(0, honkBounce - dt * 2.8);
+        if (currentTrainRig && p.trainPhase === 'idle' && (p.sceneMode === 'gameplay' || p.sceneMode === 'bridge')) {
+          currentTrainRig.group.position.y = 0.04 + Math.sin(honkBounce * Math.PI) * 0.26;
         }
       }
 
@@ -1636,6 +1669,12 @@ export function GameScene(props: GameSceneProps) {
       engineRef.current?.triggerBridgeBuildAnim();
     }
   }, [props.bridgeBuildTrigger]);
+
+  useEffect(() => {
+    if (props.honkTrigger && props.honkTrigger > 0) {
+      engineRef.current?.triggerTrainHonk();
+    }
+  }, [props.honkTrigger]);
 
   useEffect(() => {
     if (props.cameraCommand) {

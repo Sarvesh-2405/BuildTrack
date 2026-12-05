@@ -1,6 +1,7 @@
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
+  BellRing,
   Camera,
   CheckCircle2,
   Compass,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import {
   BRIDGE_DESIGNS,
+  BRIDGE_LEVELS,
   BRIDGE_PARTS_META,
   type BridgeDesignType,
   type BridgePartType,
@@ -40,6 +42,7 @@ interface BridgeToolboxProps {
   selectedRotation: RotationStep;
   removeMode: boolean;
   isBuildingAnim: boolean;
+  trainSpeed: number;
   onHome: () => void;
   onToggleCamera: () => void;
   onCameraZoomIn: () => void;
@@ -47,6 +50,8 @@ interface BridgeToolboxProps {
   onCameraRotateLeft: () => void;
   onCameraRotateRight: () => void;
   onCameraReset: () => void;
+  onHonkTrain: () => void;
+  onChangeTrainSpeed: (speed: number) => void;
   onToggleSound: () => void;
   onOpenSettings: () => void;
   onSelectDesign: (design: BridgeDesignType) => void;
@@ -61,6 +66,12 @@ interface BridgeToolboxProps {
   onToggleDrawbridge: () => void;
 }
 
+const SPEED_PRESETS = [
+  { label: 'Cozy', value: 0.65 },
+  { label: 'Normal', value: 1.0 },
+  { label: 'Turbo', value: 1.55 },
+];
+
 export function BridgeToolbox({
   bridgeState,
   validation,
@@ -73,6 +84,7 @@ export function BridgeToolbox({
   selectedRotation,
   removeMode,
   isBuildingAnim,
+  trainSpeed,
   onHome,
   onToggleCamera,
   onCameraZoomIn,
@@ -80,6 +92,8 @@ export function BridgeToolbox({
   onCameraRotateLeft,
   onCameraRotateRight,
   onCameraReset,
+  onHonkTrain,
+  onChangeTrainSpeed,
   onToggleSound,
   onOpenSettings,
   onSelectDesign,
@@ -117,7 +131,7 @@ export function BridgeToolbox({
 
           <div className="storybook-card rounded-2xl px-3.5 py-1.5 flex flex-col justify-center">
             <span className="text-[11px] font-extrabold uppercase tracking-wider leading-tight text-amber-700">
-              Bridge Builder · Challenge {level.order} of 7
+              Bridge Builder · Challenge {level.order} of {BRIDGE_LEVELS.length}
             </span>
             <span className="font-display font-bold text-slate-900 text-sm sm:text-base leading-tight whitespace-nowrap">
               {level.title}
@@ -205,8 +219,23 @@ export function BridgeToolbox({
           </div>
         </div>
 
-        {/* Top-Right: Stars + Sound + Settings */}
+        {/* Top-Right: Toot Horn + Stars + Sound + Settings */}
         <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="honk-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onHonkTrain();
+            }}
+            title="Toot Train Horn (H)"
+            aria-label="Toot Train Horn"
+            className="toy-btn h-11 px-3 rounded-2xl bg-[#ffd43b] hover:bg-[#fcc419] border-2 border-[#fff3bf] shadow-[0_3px_0_#d97706] flex items-center gap-1.5 font-display font-bold text-amber-950 text-sm whitespace-nowrap"
+          >
+            <BellRing className="w-4 h-4" />
+            <span>Toot!</span>
+          </button>
+
           <div className="storybook-card rounded-2xl px-3.5 h-11 flex items-center gap-1.5 font-display font-bold text-amber-600 text-base tabular-nums">
             <Star className="w-5 h-5 fill-amber-400 text-amber-500" />
             <span>{totalStars}</span>
@@ -282,8 +311,35 @@ export function BridgeToolbox({
       {/* Bottom Interactive Bridge Builder Toolbox Dock */}
       <div className="flex justify-center pb-1">
         {isTrainRunning ? (
-          <div className="pointer-events-auto storybook-panel rounded-2xl px-6 py-2.5 flex items-center gap-3 font-display font-bold text-slate-800 text-base sm:text-lg">
-            <span>All aboard! Your train is crossing your brand-new bridge!</span>
+          <div className="pointer-events-auto storybook-panel rounded-2xl px-4 sm:px-5 py-2 flex flex-wrap items-center justify-center gap-3 font-display font-bold text-slate-800 text-sm sm:text-base">
+            <span>Crossing your bridge!</span>
+            <div className="flex items-center gap-1 bg-white/80 rounded-xl p-1 border border-[#e2d1b3]">
+              {SPEED_PRESETS.map((preset) => {
+                const active = Math.abs(trainSpeed - preset.value) < 0.05;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => onChangeTrainSpeed(preset.value)}
+                    className={`toy-btn px-2.5 py-1 rounded-lg text-xs font-extrabold transition-colors ${
+                      active
+                        ? 'bg-[#228be6] text-white shadow-sm'
+                        : 'text-slate-700 hover:bg-sky-50'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={onHonkTrain}
+              className="toy-btn flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#ffd43b] hover:bg-[#fcc419] text-amber-950 border-2 border-[#fff3bf] shadow-[0_3px_0_#d97706] text-xs sm:text-sm"
+            >
+              <BellRing className="w-4 h-4" />
+              Toot Horn!
+            </button>
           </div>
         ) : isBuilt && level.hasDrawbridge && !drawbridgeLowered ? (
           <div className="pointer-events-auto storybook-panel rounded-3xl px-5 py-3 flex flex-wrap items-center justify-center gap-4 shadow-xl">

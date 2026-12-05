@@ -16,8 +16,8 @@ import {
 } from './BridgeManager';
 import { buildRailwayPath, sampleRailwayAtDistance } from './PathFinder';
 
-test('all 7 Bridge Builder challenges start incomplete, enforce part rules, validate stability, and build continuous paths', () => {
-  assert.equal(BRIDGE_LEVELS.length, 7, 'Expected 7 progressive bridge challenges');
+test('all 10 Bridge Builder challenges (straight + curved turns) start incomplete, enforce part rules, validate stability, and build continuous paths', () => {
+  assert.equal(BRIDGE_LEVELS.length, 10, 'Expected 10 progressive bridge challenges');
 
   for (const level of BRIDGE_LEVELS) {
     let state = createInitialBridgeState(level);

@@ -120,9 +120,9 @@ export function createBridgeMaterials(textures: ProceduralTextureSet): BridgeMat
     new THREE.MeshStandardMaterial({
       color: hex,
       emissive: hex,
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.28,
       transparent: true,
-      opacity: 0.58,
+      opacity: 0.26,
       roughness: 0.35,
       depthWrite: false,
     });
@@ -590,6 +590,124 @@ export function buildBridgePartGroup(
       rail.castShadow = !overrideMat;
       group.add(rail);
     }
+  } else if (partType === 'curved_bridge_deck') {
+    // Crisp 90-degree quarter-circle bridge deck connecting NORTH (0, -half) to EAST (+half, 0)
+    const innerR = half - 0.72;
+    const outerR = half + 0.72;
+
+    const arcShape = new THREE.Shape();
+    arcShape.absarc(0, 0, outerR, Math.PI, Math.PI * 1.5, false);
+    arcShape.lineTo(0, -innerR);
+    arcShape.absarc(0, 0, innerR, Math.PI * 1.5, Math.PI, true);
+    arcShape.closePath();
+
+    const deckGeo = new THREE.ExtrudeGeometry(arcShape, {
+      depth: 0.18,
+      bevelEnabled: false,
+      curveSegments: 20,
+    });
+    deckGeo.rotateX(-Math.PI / 2);
+    deckGeo.translate(half, -0.1, -half);
+
+    const deckBaseMat =
+      design === 'rainbow'
+        ? mats.rainbowMats[4]
+        : design === 'stone'
+          ? mats.stoneMat
+          : design === 'steel'
+            ? mats.steelBlueMat
+            : mats.woodMat;
+    const deckMesh = new THREE.Mesh(deckGeo, pick(deckBaseMat));
+    deckMesh.castShadow = !overrideMat;
+    deckMesh.receiveShadow = true;
+    group.add(deckMesh);
+
+    // Radial decorative planks / rainbow stripes atop the curved deck
+    const plankCount = 7;
+    for (let i = 0; i < plankCount; i++) {
+      const a = Math.PI - ((i + 0.5) / plankCount) * (Math.PI / 2);
+      const px = half + Math.cos(a) * half;
+      const pz = -half + Math.sin(a) * half;
+      const pMat =
+        design === 'rainbow'
+          ? mats.rainbowMats[i % mats.rainbowMats.length]
+          : design === 'stone'
+            ? mats.stoneMat
+            : design === 'steel'
+              ? mats.steelBlueMat
+              : mats.woodMat;
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.05, 0.24), pick(pMat));
+      plank.position.set(px, 0.068, pz);
+      plank.rotation.y = -a;
+      plank.castShadow = !overrideMat;
+      plank.receiveShadow = true;
+      group.add(plank);
+    }
+
+    // Curved inner & outer bridge guardrails + vertical support posts
+    const curbMat =
+      design === 'rainbow'
+        ? mats.cableGoldMat
+        : design === 'stone'
+          ? mats.stoneMat
+          : design === 'steel'
+            ? mats.steelBlueMat
+            : mats.darkWoodMat;
+    const accentRailMat = design === 'steel' ? mats.cableGoldMat : curbMat;
+
+    for (const r of [half - 0.68, half + 0.68]) {
+      const pts: THREE.Vector3[] = [];
+      const segs = 14;
+      for (let i = 0; i <= segs; i++) {
+        const a = Math.PI - (i / segs) * (Math.PI / 2);
+        pts.push(new THREE.Vector3(half + Math.cos(a) * r, 0.42, -half + Math.sin(a) * r));
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const topRail = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 16, 0.055, 8, false),
+        pick(accentRailMat),
+      );
+      topRail.castShadow = !overrideMat;
+      group.add(topRail);
+
+      for (let p = 0; p <= 4; p++) {
+        const a = Math.PI - (p / 4) * (Math.PI / 2);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.44, 0.1), pick(curbMat));
+        post.position.set(half + Math.cos(a) * r, 0.24, -half + Math.sin(a) * r);
+        post.castShadow = !overrideMat;
+        group.add(post);
+      }
+    }
+  } else if (partType === 'curved_bridge_rail') {
+    // 6 radial wooden sleepers along the 90-degree quarter-circle curve
+    const sleeperGeo = new THREE.BoxGeometry(1.18, 0.06, 0.16);
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI - ((i + 0.5) / 6) * (Math.PI / 2);
+      const sx = half + Math.cos(a) * half;
+      const sz = -half + Math.sin(a) * half;
+      const sleeper = new THREE.Mesh(sleeperGeo, pick(mats.woodMat));
+      sleeper.position.set(sx, 0.1, sz);
+      sleeper.rotation.y = -a;
+      sleeper.castShadow = !overrideMat;
+      group.add(sleeper);
+    }
+
+    // Inner & outer curved metallic quarter-circle rails at RAIL_TOP_Y = 0.14
+    for (const r of [half - RAIL_GAUGE_HALF, half + RAIL_GAUGE_HALF]) {
+      const pts: THREE.Vector3[] = [];
+      const segs = 16;
+      for (let i = 0; i <= segs; i++) {
+        const a = Math.PI - (i / segs) * (Math.PI / 2);
+        pts.push(new THREE.Vector3(half + Math.cos(a) * r, RAIL_TOP_Y, -half + Math.sin(a) * r));
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const rail = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 18, 0.048, 8, false),
+        pick(mats.railSteelMat),
+      );
+      rail.castShadow = !overrideMat;
+      group.add(rail);
+    }
   }
 
   return group;
@@ -616,20 +734,38 @@ export function buildBridgeSnapSlotIndicator(
   let hitGeo: THREE.BufferGeometry;
   let hitY = 0.15;
 
+  const isCurvedSlot =
+    slot.acceptedParts.includes('curved_bridge_deck') ||
+    slot.acceptedParts.includes('curved_bridge_rail');
+
   if (slot.category === 'support') {
-    visualMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.95, 10), mat);
-    visualMesh.position.y = -0.58;
-    hitGeo = new THREE.BoxGeometry(1.45, 1.25, 1.65);
-    hitY = -0.52;
+    visualMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 1.38, 12), mat);
+    visualMesh.position.y = -0.32;
+    hitGeo = new THREE.BoxGeometry(1.45, 1.45, 1.65);
+    hitY = -0.35;
   } else if (slot.category === 'tower') {
     visualMesh = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.9, 1.95), mat);
     visualMesh.position.y = 0.85;
     hitGeo = new THREE.BoxGeometry(1.15, 2.2, 2.15);
     hitY = 0.95;
   } else if (slot.category === 'deck') {
-    visualMesh = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE - 0.16, 0.18, 1.48), mat);
-    visualMesh.position.y = 0.04;
-    hitGeo = new THREE.BoxGeometry(TILE_SIZE - 0.1, 0.55, 1.65);
+    if (isCurvedSlot) {
+      const half = TILE_SIZE / 2;
+      const ringGeo = new THREE.RingGeometry(half - 0.65, half + 0.65, 20, 1, Math.PI, Math.PI / 2);
+      ringGeo.rotateX(-Math.PI / 2);
+      ringGeo.translate(half, 0.08, -half);
+      visualMesh = new THREE.Mesh(ringGeo, mat);
+      if (slot.requiredRotation !== undefined) {
+        visualMesh.rotation.y = -(slot.requiredRotation * Math.PI) / 180;
+      }
+    } else {
+      visualMesh = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE - 0.16, 0.18, 1.48), mat);
+      visualMesh.position.y = 0.04;
+      if (slot.requiredRotation !== undefined) {
+        visualMesh.rotation.y = -(slot.requiredRotation * Math.PI) / 180;
+      }
+    }
+    hitGeo = new THREE.BoxGeometry(TILE_SIZE - 0.1, 0.55, 1.75);
     hitY = 0.1;
   } else if (slot.category === 'cable') {
     visualMesh = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE - 0.24, 0.22, 1.84), mat);
@@ -643,14 +779,42 @@ export function buildBridgeSnapSlotIndicator(
     hitY = 0.44;
   } else {
     // rail
-    visualMesh = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE - 0.12, 0.1, 1.04), mat);
-    visualMesh.position.y = 0.18;
-    hitGeo = new THREE.BoxGeometry(TILE_SIZE - 0.08, 0.5, 1.45);
+    if (isCurvedSlot) {
+      const half = TILE_SIZE / 2;
+      const ringGeo = new THREE.RingGeometry(half - 0.46, half + 0.46, 20, 1, Math.PI, Math.PI / 2);
+      ringGeo.rotateX(-Math.PI / 2);
+      ringGeo.translate(half, 0.19, -half);
+      visualMesh = new THREE.Mesh(ringGeo, mat);
+      if (slot.requiredRotation !== undefined) {
+        visualMesh.rotation.y = -(slot.requiredRotation * Math.PI) / 180;
+      }
+    } else {
+      visualMesh = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE - 0.12, 0.1, 1.04), mat);
+      visualMesh.position.y = 0.18;
+      if (slot.requiredRotation !== undefined) {
+        visualMesh.rotation.y = -(slot.requiredRotation * Math.PI) / 180;
+      }
+    }
+    hitGeo = new THREE.BoxGeometry(TILE_SIZE - 0.08, 0.5, 1.55);
     hitY = 0.22;
   }
 
-  visualMesh.name = 'slotPulseMesh';
-  group.add(visualMesh);
+  const pulseGroup = new THREE.Group();
+  pulseGroup.name = 'slotPulseMesh';
+  pulseGroup.add(visualMesh);
+
+  if (isHinted) {
+    const beaconRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.68, 0.96, 28),
+      mats.hintHighlightMat,
+    );
+    beaconRing.rotation.x = -Math.PI / 2;
+    beaconRing.position.y = slot.category === 'support' ? 0.34 : 0.28;
+    beaconRing.renderOrder = 20;
+    pulseGroup.add(beaconRing);
+  }
+
+  group.add(pulseGroup);
 
   // Invisible generous raycast hitbox
   const hitMesh = new THREE.Mesh(

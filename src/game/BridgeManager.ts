@@ -60,13 +60,18 @@ const CATEGORY_ORDER: BridgeSlotCategory[] = [
 
 /**
  * Checks whether a placed part's rotation aligns cleanly with a slot's required rotation.
- * Straight spans, cables, railings, and rails are symmetric every 180°.
+ * Straight spans, cables, railings, and rails are symmetric every 180°,
+ * whereas curved 90° bridge decks and curved rails have 4 distinct orientations (exact mod 360°).
  */
 export function isBridgeRotationAligned(
   rotation: RotationStep,
   requiredRotation?: RotationStep,
+  partType?: BridgePartType,
 ): boolean {
   if (requiredRotation === undefined) return true;
+  if (partType === 'curved_bridge_deck' || partType === 'curved_bridge_rail') {
+    return normalizeRotation(rotation) === normalizeRotation(requiredRotation);
+  }
   return normalizeRotation(rotation) % 180 === normalizeRotation(requiredRotation) % 180;
 }
 
@@ -275,7 +280,7 @@ export function validateBridgeConstruction(state: BridgeBoardState): BridgeValid
     }
 
     placedCount += 1;
-    if (!isBridgeRotationAligned(placed.rotation, slot.requiredRotation)) {
+    if (!isBridgeRotationAligned(placed.rotation, slot.requiredRotation, placed.partType)) {
       misalignedSlotIds.push(slot.id);
     }
   }
@@ -369,7 +374,7 @@ export function getBridgeHint(state: BridgeBoardState): BridgeHintResult | null 
   // Next check misaligned slots
   for (const slot of slots) {
     const placed = state.placedParts[slot.id];
-    if (placed && !isBridgeRotationAligned(placed.rotation, slot.requiredRotation)) {
+    if (placed && !isBridgeRotationAligned(placed.rotation, slot.requiredRotation, placed.partType)) {
       return {
         slotId: slot.id,
         partType: placed.partType,

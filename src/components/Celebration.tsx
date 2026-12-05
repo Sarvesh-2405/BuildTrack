@@ -1,10 +1,12 @@
-import { ArrowRight, Coins, Map, RotateCcw, Sparkles, Star } from 'lucide-react';
+import { ArrowRight, Award, Coins, Map, RotateCcw, Sparkles, Star } from 'lucide-react';
 import { ACHIEVEMENTS, getTrainById, type TrainId } from '../data/trains';
 
 interface CelebrationProps {
   levelId: number;
   levelTitle: string;
   badgeLabel?: string;
+  stickerTitle?: string;
+  stickerSubtitle?: string;
   nextButtonLabel?: string;
   earnedStars: 1 | 2 | 3;
   earnedCoins: number;
@@ -21,6 +23,8 @@ export function Celebration({
   levelId,
   levelTitle,
   badgeLabel,
+  stickerTitle,
+  stickerSubtitle,
   nextButtonLabel,
   earnedStars,
   earnedCoins,
@@ -89,6 +93,28 @@ export function Celebration({
             <div className="text-[11px] font-extrabold text-amber-800 uppercase">Total Stars</div>
           </div>
         </div>
+
+        {/* Kid Collectible Railway Sticker Badge */}
+        {stickerTitle && (
+          <div className="rounded-2xl bg-[#ebfbee] border-2 border-[#8ce99a] px-3.5 py-2.5 flex items-center gap-3 text-left">
+            <div className="w-10 h-10 rounded-xl bg-[#22a052] text-white flex items-center justify-center shrink-0 shadow-sm">
+              <Award className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+                Railway Sticker Earned!
+              </div>
+              <div className="font-display font-bold text-sm text-slate-900 leading-tight">
+                {stickerTitle}
+              </div>
+              {stickerSubtitle && (
+                <div className="text-xs font-semibold text-slate-600 leading-tight mt-0.5">
+                  {stickerSubtitle}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Newly Unlocked Trains or Achievements */}
         {(newlyUnlockedTrains.length > 0 || newlyUnlockedAchievements.length > 0) && (

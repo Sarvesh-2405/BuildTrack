@@ -19,7 +19,9 @@ export type BridgePartType =
   | 'bridge_rail'
   | 'bridge_railing'
   | 'rainbow_span'
-  | 'drawbridge_leaf';
+  | 'drawbridge_leaf'
+  | 'curved_bridge_deck'
+  | 'curved_bridge_rail';
 
 export type BridgeSlotCategory = 'support' | 'tower' | 'deck' | 'cable' | 'railing' | 'rail';
 
@@ -260,6 +262,24 @@ export const BRIDGE_PARTS_META: Record<BridgePartType, BridgePartMeta> = {
     color: '#475569',
     hintWord: 'railway track',
   },
+  curved_bridge_deck: {
+    id: 'curved_bridge_deck',
+    name: 'Curved Bridge Turn',
+    shortName: 'Bridge Turn',
+    category: 'deck',
+    rotatable: true,
+    color: '#d97706',
+    hintWord: 'curved bridge turn',
+  },
+  curved_bridge_rail: {
+    id: 'curved_bridge_rail',
+    name: 'Curved Bridge Rail',
+    shortName: 'Curved Rail',
+    category: 'rail',
+    rotatable: true,
+    color: '#334155',
+    hintWord: 'curved bridge track',
+  },
 };
 
 function makeSlotsForChallenge(
@@ -448,8 +468,79 @@ const b7Slots = makeSlotsForChallenge(
   },
 );
 
+interface CustomBridgeCellSpec {
+  x: number;
+  z: number;
+  rot: RotationStep;
+  supportPart?: BridgePartType;
+  deckPart: BridgePartType;
+  railPart: 'bridge_rail' | 'curved_bridge_rail';
+}
+
+function makeCustomRouteSlots(cells: CustomBridgeCellSpec[]): BridgeSnapSlot[] {
+  const slots: BridgeSnapSlot[] = [];
+  cells.forEach((cell, idx) => {
+    if (cell.supportPart) {
+      slots.push({
+        id: `support_${idx}`,
+        gridX: cell.x,
+        gridZ: cell.z,
+        offsetY: -0.35,
+        offsetZ: 0,
+        category: 'support',
+        acceptedParts: [cell.supportPart],
+        label: `Support ${idx + 1}`,
+      });
+    }
+    slots.push({
+      id: `deck_${idx}`,
+      gridX: cell.x,
+      gridZ: cell.z,
+      offsetY: 0.04,
+      offsetZ: 0,
+      category: 'deck',
+      acceptedParts: [cell.deckPart],
+      requiredRotation: cell.rot,
+      label: cell.deckPart === 'curved_bridge_deck' ? `Curved Span ${idx + 1}` : `Bridge Span ${idx + 1}`,
+    });
+    slots.push({
+      id: `rail_${idx}`,
+      gridX: cell.x,
+      gridZ: cell.z,
+      offsetY: 0.14,
+      offsetZ: 0,
+      category: 'rail',
+      acceptedParts: [cell.railPart],
+      requiredRotation: cell.rot,
+      label: cell.railPart === 'curved_bridge_rail' ? `Curved Track ${idx + 1}` : `Bridge Track ${idx + 1}`,
+    });
+  });
+  return slots;
+}
+
+const b8Slots = makeCustomRouteSlots([
+  { x: 2, z: 1, rot: 0, supportPart: 'bridge_pillar', deckPart: 'wooden_plank', railPart: 'bridge_rail' },
+  { x: 3, z: 1, rot: 180, supportPart: 'bridge_pillar', deckPart: 'curved_bridge_deck', railPart: 'curved_bridge_rail' },
+  { x: 3, z: 2, rot: 90, supportPart: 'bridge_pillar', deckPart: 'wooden_plank', railPart: 'bridge_rail' },
+]);
+
+const b9Slots = makeCustomRouteSlots([
+  { x: 2, z: 1, rot: 0, supportPart: 'support_column', deckPart: 'metal_beam', railPart: 'bridge_rail' },
+  { x: 3, z: 1, rot: 180, supportPart: 'support_column', deckPart: 'curved_bridge_deck', railPart: 'curved_bridge_rail' },
+  { x: 3, z: 2, rot: 90, supportPart: 'support_column', deckPart: 'metal_beam', railPart: 'bridge_rail' },
+  { x: 3, z: 3, rot: 0, supportPart: 'support_column', deckPart: 'curved_bridge_deck', railPart: 'curved_bridge_rail' },
+  { x: 4, z: 3, rot: 0, supportPart: 'support_column', deckPart: 'metal_beam', railPart: 'bridge_rail' },
+]);
+
+const b10Slots = makeCustomRouteSlots([
+  { x: 1, z: 3, rot: 90, supportPart: 'bridge_pillar', deckPart: 'curved_bridge_deck', railPart: 'curved_bridge_rail' },
+  { x: 2, z: 3, rot: 0, supportPart: 'bridge_pillar', deckPart: 'rainbow_span', railPart: 'bridge_rail' },
+  { x: 3, z: 3, rot: 0, supportPart: 'bridge_pillar', deckPart: 'rainbow_span', railPart: 'bridge_rail' },
+  { x: 4, z: 3, rot: 270, supportPart: 'bridge_pillar', deckPart: 'curved_bridge_deck', railPart: 'curved_bridge_rail' },
+]);
+
 /**
- * 7 Progressive Interactive Bridge Builder Challenges!
+ * 10 Progressive Interactive Bridge Builder Challenges (Straight + Turning Curved Bridges)!
  */
 export const BRIDGE_LEVELS: BridgeLevelDefinition[] = [
   {
@@ -639,6 +730,90 @@ export const BRIDGE_LEVELS: BridgeLevelDefinition[] = [
     inventory: tallyInventory(b7Slots),
     hasDrawbridge: true,
     decorSeed: 507,
+  },
+  {
+    id: 'bridge_8',
+    order: 8,
+    title: 'Curved River Bend',
+    subtitle: 'Build a turning 90° L-shaped bridge around a bending river!',
+    instruction: 'Rotate and snap the Curved Bridge Turn & Curved Rail to bend across the river corner!',
+    world: 'countryside',
+    gapKind: 'wide_river',
+    recommendedDesign: 'wooden',
+    allowedDesigns: ['wooden', 'stone', 'rainbow'],
+    gridSize: 6,
+    start: { x: 0, z: 1, exitDir: 'EAST' },
+    end: { x: 3, z: 4, entryDir: 'NORTH' },
+    approachCells: [
+      { x: 1, z: 1, type: 'straight', rotation: 0 },
+      { x: 3, z: 3, type: 'straight', rotation: 90 },
+    ],
+    gapCells: [
+      { x: 2, z: 1 },
+      { x: 3, z: 1 },
+      { x: 3, z: 2 },
+    ],
+    bridgeRotation: 0,
+    slots: b8Slots,
+    inventory: tallyInventory(b8Slots),
+    decorSeed: 508,
+  },
+  {
+    id: 'bridge_9',
+    order: 9,
+    title: 'S-Turn Canyon Bridge',
+    subtitle: 'Weave a mighty steel S-curve viaduct across a winding mountain gorge!',
+    instruction: 'Use two Curved Bridge Turns and Steel Beams to zigzag safely over the canyon!',
+    world: 'mountain',
+    gapKind: 'mountain_gorge',
+    recommendedDesign: 'steel',
+    allowedDesigns: ['steel', 'stone', 'wooden'],
+    gridSize: 7,
+    start: { x: 0, z: 1, exitDir: 'EAST' },
+    end: { x: 6, z: 3, entryDir: 'WEST' },
+    approachCells: [
+      { x: 1, z: 1, type: 'straight', rotation: 0 },
+      { x: 5, z: 3, type: 'straight', rotation: 0 },
+    ],
+    gapCells: [
+      { x: 2, z: 1 },
+      { x: 3, z: 1 },
+      { x: 3, z: 2 },
+      { x: 3, z: 3 },
+      { x: 4, z: 3 },
+    ],
+    bridgeRotation: 0,
+    slots: b9Slots,
+    inventory: tallyInventory(b9Slots),
+    decorSeed: 509,
+  },
+  {
+    id: 'bridge_10',
+    order: 10,
+    title: 'Rainbow Lagoon Turn',
+    subtitle: 'Arc a glowing curved Rainbow Bridge gracefully across an enchanted lagoon!',
+    instruction: 'Connect two Curved Turns and Rainbow Spans to carry the train across the magical lagoon!',
+    world: 'forest',
+    gapKind: 'magical_river',
+    recommendedDesign: 'rainbow',
+    allowedDesigns: ['rainbow', 'wooden', 'stone'],
+    gridSize: 7,
+    start: { x: 1, z: 5, exitDir: 'NORTH' },
+    end: { x: 4, z: 1, entryDir: 'SOUTH' },
+    approachCells: [
+      { x: 1, z: 4, type: 'straight', rotation: 90 },
+      { x: 4, z: 2, type: 'straight', rotation: 90 },
+    ],
+    gapCells: [
+      { x: 1, z: 3 },
+      { x: 2, z: 3 },
+      { x: 3, z: 3 },
+      { x: 4, z: 3 },
+    ],
+    bridgeRotation: 0,
+    slots: b10Slots,
+    inventory: tallyInventory(b10Slots),
+    decorSeed: 510,
   },
 ];
 

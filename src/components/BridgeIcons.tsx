@@ -139,6 +139,48 @@ export function BridgePartIcon({ partType, rotation = 0, size = 44 }: BridgePart
           <rect x="4" y="38" width="56" height="5" rx="2" fill="#94a3b8" stroke="#475569" strokeWidth="1.5" />
         </>
       )}
+
+      {partType === 'curved_bridge_deck' && (
+        <>
+          {/* 90-degree quarter-circle bridge deck connecting NORTH (top) to EAST (right) */}
+          <path
+            d="M 12 0 A 52 52 0 0 0 64 52 L 64 12 A 12 12 0 0 1 52 0 Z"
+            fill="#d99b5e"
+            stroke="#8d572a"
+            strokeWidth="2.5"
+          />
+          <path d="M 16 0 A 48 48 0 0 0 64 48" stroke="#b45309" strokeWidth="4" fill="none" />
+          <path d="M 48 0 A 16 16 0 0 0 64 16" stroke="#b45309" strokeWidth="4" fill="none" />
+        </>
+      )}
+
+      {partType === 'curved_bridge_rail' && (
+        <>
+          {[14, 32, 50, 68, 82].map((deg) => {
+            const rad = ((180 - deg) * Math.PI) / 180;
+            const cx = 64 + Math.cos(rad) * 32;
+            const cy = 0 + Math.sin(rad) * 32;
+            return (
+              <rect
+                key={deg}
+                x={cx - 14}
+                y={cy - 3}
+                width="28"
+                height="6"
+                rx="2"
+                fill="#b07d4f"
+                stroke="#7c4a1d"
+                strokeWidth="1.4"
+                transform={`rotate(${-deg} ${cx} ${cy})`}
+              />
+            );
+          })}
+          <path d="M 41 0 A 23 23 0 0 0 64 23" fill="none" stroke="#475569" strokeWidth="7" strokeLinecap="round" />
+          <path d="M 41 0 A 23 23 0 0 0 64 23" fill="none" stroke="#e2e8f0" strokeWidth="4" strokeLinecap="round" />
+          <path d="M 23 0 A 41 41 0 0 0 64 41" fill="none" stroke="#475569" strokeWidth="7" strokeLinecap="round" />
+          <path d="M 23 0 A 41 41 0 0 0 64 41" fill="none" stroke="#e2e8f0" strokeWidth="4" strokeLinecap="round" />
+        </>
+      )}
     </svg>
   );
 }

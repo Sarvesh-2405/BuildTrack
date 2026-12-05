@@ -62,13 +62,13 @@ export function LevelSelect({
               Choose Your Adventure
             </h2>
             <p className="text-xs sm:text-sm font-bold text-slate-500">
-              60 Railway Puzzles Across 5 Worlds + 7 Bridge Builder Challenges
+              60 Railway Puzzles Across 5 Worlds + 10 Bridge Builder Challenges
             </p>
           </div>
 
           <div className="flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-amber-100/90 text-amber-800 font-display font-bold text-base tabular-nums whitespace-nowrap">
             <Star className="w-5 h-5 fill-amber-400 text-amber-500" />
-            {totalStars} / 201
+            {totalStars} / 210
           </div>
         </div>
 
@@ -147,11 +147,11 @@ export function LevelSelect({
                     3D Bridge Builder Challenges
                   </h3>
                   <p className="text-sm font-semibold text-slate-600">
-                    Build Wooden, Stone, Steel, Suspension, Rainbow, and Movable Drawbridges so your train can cross!
+                    Build Straight, Curved Turn, Stone, Steel, Suspension, Rainbow, and Movable Drawbridges so your train can cross!
                   </p>
                 </div>
                 <span className="text-xs font-bold text-amber-700 tabular-nums">
-                  7 Progressive Bridges
+                  10 Progressive Bridges
                 </span>
               </div>
 
