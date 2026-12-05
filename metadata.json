@@ -1,0 +1,6 @@
+{
+  "name": "Choo Choo Adventures – The Magical Railway",
+  "description": "A colorful 3D railway track puzzle game for children featuring 50 levels across 4 magical worlds, 6 collectible trains, and animated train journeys.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
