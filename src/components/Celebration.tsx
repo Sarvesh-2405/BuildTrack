@@ -4,6 +4,8 @@ import { ACHIEVEMENTS, getTrainById, type TrainId } from '../data/trains';
 interface CelebrationProps {
   levelId: number;
   levelTitle: string;
+  badgeLabel?: string;
+  nextButtonLabel?: string;
   earnedStars: 1 | 2 | 3;
   earnedCoins: number;
   totalStars: number;
@@ -18,6 +20,8 @@ interface CelebrationProps {
 export function Celebration({
   levelId,
   levelTitle,
+  badgeLabel,
+  nextButtonLabel,
   earnedStars,
   earnedCoins,
   totalStars,
@@ -38,7 +42,7 @@ export function Celebration({
       >
         <div>
           <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-700">
-            Level {levelId} Complete!
+            {badgeLabel ?? `Level ${levelId} Complete!`}
           </p>
           <h2 className="font-display font-bold text-3xl text-slate-900 mt-1">
             Amazing Job!
@@ -117,7 +121,7 @@ export function Celebration({
               onClick={onNextLevel}
               className="toy-btn w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl bg-[#22a052] hover:bg-[#1b8a45] text-white font-display font-bold text-xl shadow-[0_5px_0_#14532d]"
             >
-              Next Level
+              {nextButtonLabel ?? 'Next Level'}
               <ArrowRight className="w-6 h-6" />
             </button>
           )}

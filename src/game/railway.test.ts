@@ -54,8 +54,8 @@ test('terrain compatibility enforces bridge on river, tunnel on mountain, straig
   assert.equal(canPlaceTrackOnTerrain('bridge', 'mountain'), false);
 });
 
-test('all 50 levels exist, start unsolved, solve cleanly with predefined solution, and fail if broken', () => {
-  assert.equal(LEVELS.length, 50, 'Expected exactly 50 levels');
+test('all 60 levels exist across 5 worlds, start unsolved, solve cleanly with predefined solution, and fail if broken', () => {
+  assert.equal(LEVELS.length, 60, 'Expected exactly 60 levels');
 
   // Verify world distribution
   const byWorld = new Map<string, number>();
@@ -66,6 +66,7 @@ test('all 50 levels exist, start unsolved, solve cleanly with predefined solutio
   assert.equal(byWorld.get('river'), 13);
   assert.equal(byWorld.get('mountain'), 13);
   assert.equal(byWorld.get('forest'), 12);
+  assert.equal(byWorld.get('snowy'), 10);
 
   for (const level of LEVELS) {
     assert.ok(level.solution.length >= 1, `Level ${level.id} must have at least 1 missing piece`);

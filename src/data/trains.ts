@@ -118,6 +118,10 @@ export interface AchievementProgressStats {
   completedRiverLevels: number;
   completedMountainLevels: number;
   completedForestLevels: number;
+  completedSnowyLevels: number;
+  completedBridgesCount: number;
+  builtSuspensionBridge: boolean;
+  builtDrawbridge: boolean;
   unlockedTrainsCount: number;
 }
 
@@ -156,11 +160,35 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
   },
   {
     id: 'bridge_builder',
-    title: 'Bridge Builder!',
-    description: 'Complete a level in River Adventure.',
+    title: 'First Bridge Built!',
+    description: 'Build a real 3D bridge in Bridge Builder or River Adventure.',
     icon: 'bridge',
     rewardCoins: 60,
-    check: (s) => s.completedRiverLevels >= 1,
+    check: (s) => s.completedBridgesCount >= 1 || s.completedRiverLevels >= 1,
+  },
+  {
+    id: 'master_bridge_engineer',
+    title: 'Master Bridge Engineer!',
+    description: 'Complete 4 different Bridge Builder challenges.',
+    icon: 'trophy',
+    rewardCoins: 150,
+    check: (s) => s.completedBridgesCount >= 4,
+  },
+  {
+    id: 'suspension_pro',
+    title: 'Suspension Sky Builder!',
+    description: 'Build the tall Suspension Bridge with towers and cables.',
+    icon: 'sparkle',
+    rewardCoins: 120,
+    check: (s) => s.builtSuspensionBridge,
+  },
+  {
+    id: 'drawbridge_operator',
+    title: 'Drawbridge Captain!',
+    description: 'Build and operate the movable Drawbridge for your train.',
+    icon: 'bridge',
+    rewardCoins: 140,
+    check: (s) => s.builtDrawbridge,
   },
   {
     id: 'tunnel_driver',
@@ -169,6 +197,14 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     icon: 'tunnel',
     rewardCoins: 75,
     check: (s) => s.completedMountainLevels >= 1,
+  },
+  {
+    id: 'snowy_explorer',
+    title: 'Snowy Wonderland Express!',
+    description: 'Complete a level in Snowy Wonderland.',
+    icon: 'star',
+    rewardCoins: 110,
+    check: (s) => s.completedSnowyLevels >= 1,
   },
   {
     id: 'railway_explorer',

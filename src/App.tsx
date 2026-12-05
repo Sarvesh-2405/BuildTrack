@@ -1,5 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getLevelById, LEVELS } from './data/levels';
+import {
+  BRIDGE_LEVELS,
+  getBridgeLevelById,
+  type BridgeDesignType,
+  type BridgePartType,
+} from './data/bridgeTypes';
 import type {
   CameraMode,
   GridCoord,
@@ -16,28 +22,59 @@ import {
   rotatePlacedTrack,
   type LevelBoardState,
 } from './game/LevelManager';
+import {
+  calculateBridgeRewards,
+  createInitialBridgeState,
+  getBridgeHint,
+  markBridgeBuilt,
+  placeBridgePart,
+  removeBridgePart,
+  rotateBridgePart,
+  selectBridgeDesign,
+  setDrawbridgeLowered,
+  validateBridgeConstruction,
+  type BridgeBoardState,
+} from './game/BridgeManager';
 import { rotatePieceCW } from './game/TrackConnections';
 import { getNextHint, validateRailway, type PathCellStep } from './game/TrackValidator';
-import { GameScene, type SceneMode, type TrainRunPhase } from './game/GameScene';
+import {
+  GameScene,
+  type CameraControlCommand,
+  type SceneMode,
+  type TrainRunPhase,
+} from './game/GameScene';
 import { useAudio } from './hooks/useAudio';
 import { useGameProgress } from './hooks/useGameProgress';
 import { MainMenu } from './components/MainMenu';
 import { GameHUD } from './components/GameHUD';
-import { LevelSelect } from './components/LevelSelect';
+import { LevelSelect, type LevelSelectTab } from './components/LevelSelect';
 import { TrainCollection } from './components/TrainCollection';
 import { RewardsModal } from './components/RewardsModal';
 import { Celebration } from './components/Celebration';
 import { Settings } from './components/Settings';
 import { PauseModal } from './components/PauseModal';
 import { TrackPieceIcon } from './components/TrackIcons';
+import { BridgePartIcon } from './components/BridgeIcons';
+import { BridgeToolbox } from './components/BridgeToolbox';
 
-type AppScreen = 'menu' | 'levels' | 'trains' | 'rewards' | 'playing';
+type AppScreen = 'menu' | 'levels' | 'trains' | 'rewards' | 'playing' | 'bridge';
 
 const TRACK_ORDER: PlaceableTrackType[] = ['straight', 'curve', 'bridge', 'tunnel'];
 
-function pickFirstAvailableTrack(inv: Record<PlaceableTrackType, number>): PlaceableTrackType | null {
+function pickFirstAvailableTrack(
+  inv: Record<PlaceableTrackType, number>,
+): PlaceableTrackType | null {
   for (const t of TRACK_ORDER) {
     if (inv[t] > 0) return t;
+  }
+  return null;
+}
+
+function pickFirstAvailableBridgePart(
+  inv: Partial<Record<BridgePartType, number>>,
+): BridgePartType | null {
+  for (const [k, count] of Object.entries(inv)) {
+    if ((count ?? 0) > 0) return k as BridgePartType;
   }
   return null;
 }
@@ -47,12 +84,15 @@ export default function App() {
     progress,
     totalStars,
     completedLevelsCount,
+    completedBridgesCount,
     recordLevelComplete,
+    recordBridgeComplete,
     selectTrain,
     unlockTrain,
     updateSettings,
     resetProgress,
     isLevelUnlocked,
+    isBridgeUnlocked,
   } = useGameProgress();
 
   const audio = useAudio(progress.settings.musicEnabled, progress.settings.sfxEnabled);
@@ -62,11 +102,13 @@ export default function App() {
     new URLSearchParams(window.location.search).get('autostart') === '1';
 
   const [screen, setScreen] = useState<AppScreen>(initialAutoStart ? 'playing' : 'menu');
+  const [levelSelectInitialTab, setLevelSelectInitialTab] =
+    useState<LevelSelectTab>('countryside');
   const [showSettings, setShowSettings] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [previewTrainId, setPreviewTrainId] = useState<TrainId>(progress.selectedTrain);
 
-  // Active level gameplay state
+  // Active standard railway puzzle state
   const [currentLevel, setCurrentLevel] = useState<LevelDefinition>(() => getLevelById(1));
   const [board, setBoard] = useState<LevelBoardState>(() => createInitialBoard(getLevelById(1)));
   const [selectedTrackType, setSelectedTrackType] = useState<PlaceableTrackType | null>(() =>
@@ -75,20 +117,39 @@ export default function App() {
   const [selectedRotation, setSelectedRotation] = useState<RotationStep>(0);
   const [removeMode, setRemoveMode] = useState(false);
   const [cameraMode, setCameraMode] = useState<CameraMode>('angled');
-  const [objectiveMessage, setObjectiveMessage] = useState<string>(() => getLevelById(1).instruction);
+  const [cameraCommand, setCameraCommand] = useState<CameraControlCommand | null>(null);
+  const [objectiveMessage, setObjectiveMessage] = useState<string>(
+    () => getLevelById(1).instruction,
+  );
   const [hintCell, setHintCell] = useState<GridCoord | null>(null);
   const [errorCell, setErrorCell] = useState<GridCoord | null>(null);
   const [solvedPath, setSolvedPath] = useState<PathCellStep[] | null>(null);
   const [trainPhase, setTrainPhase] = useState<TrainRunPhase>('idle');
 
-  // Drag-and-drop visual state
+  // Active Bridge Builder challenge state
+  const [bridgeState, setBridgeState] = useState<BridgeBoardState>(() =>
+    createInitialBridgeState(BRIDGE_LEVELS[0]),
+  );
+  const [selectedBridgePart, setSelectedBridgePart] = useState<BridgePartType | null>(() =>
+    pickFirstAvailableBridgePart(BRIDGE_LEVELS[0].inventory),
+  );
+  const [selectedBridgeRotation, setSelectedBridgeRotation] = useState<RotationStep>(0);
+  const [bridgeHintSlotId, setBridgeHintSlotId] = useState<string | null>(null);
+  const [bridgeBuildTrigger, setBridgeBuildTrigger] = useState(0);
+  const [isBridgeBuildingAnim, setIsBridgeBuildingAnim] = useState(false);
+
+  // Drag-and-drop visual states
   const [draggingTrack, setDraggingTrack] = useState<{
     type: PlaceableTrackType;
     rotation: RotationStep;
   } | null>(null);
+  const [draggingBridgePart, setDraggingBridgePart] = useState<{
+    partType: BridgePartType;
+    rotation: RotationStep;
+  } | null>(null);
   const [dragPointer, setDragPointer] = useState<{ x: number; y: number } | null>(null);
 
-  // Frozen end-of-level celebration snapshot
+  // Frozen end-of-level / end-of-bridge celebration snapshot
   const [celebrationData, setCelebrationData] = useState<{
     earnedStars: 1 | 2 | 3;
     earnedCoins: number;
@@ -100,12 +161,27 @@ export default function App() {
   boardRef.current = board;
   const levelRef = useRef(currentLevel);
   levelRef.current = currentLevel;
+  const bridgeStateRef = useRef(bridgeState);
+  bridgeStateRef.current = bridgeState;
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
 
-  // Keep document.body.dataset.state strictly synced for accessibility & game state hygiene
+  const bridgeValidation = useMemo(
+    () => validateBridgeConstruction(bridgeState),
+    [bridgeState],
+  );
+
+  // Camera command dispatcher for HUD zoom/orbit/reset controls
+  const sendCameraCommand = useCallback((type: CameraControlCommand['type']) => {
+    audio.playClick();
+    setCameraCommand((prev) => ({ type, seq: (prev?.seq ?? 0) + 1 }));
+  }, [audio]);
+
+  // Keep document.body.dataset.state strictly synced
   useEffect(() => {
     if (screen === 'menu') {
       document.body.dataset.state = 'title';
-    } else if (screen === 'playing') {
+    } else if (screen === 'playing' || screen === 'bridge') {
       if (celebrationData) {
         document.body.dataset.state = 'gameover';
       } else if (isPaused || showSettings) {
@@ -118,9 +194,9 @@ export default function App() {
     }
   }, [screen, isPaused, showSettings, celebrationData]);
 
-  // Track floating drag ghost cursor position while dragging a piece from the bottom dock
+  // Floating drag preview cursor
   useEffect(() => {
-    if (!draggingTrack) {
+    if (!draggingTrack && !draggingBridgePart) {
       setDragPointer(null);
       return;
     }
@@ -129,8 +205,11 @@ export default function App() {
     };
     window.addEventListener('pointermove', onMove);
     return () => window.removeEventListener('pointermove', onMove);
-  }, [draggingTrack]);
+  }, [draggingTrack, draggingBridgePart]);
 
+  // -------------------------------------------------------------------------
+  // Standard Railway Puzzle Handlers
+  // -------------------------------------------------------------------------
   const startLevel = useCallback(
     (levelId: number) => {
       const lvl = getLevelById(levelId);
@@ -156,7 +235,6 @@ export default function App() {
     [audio],
   );
 
-  // Evaluates board after any change; launches completion sequence automatically when continuous route is built!
   const evaluateBoardAfterEdit = useCallback(
     (nextBoard: LevelBoardState, lvl: LevelDefinition) => {
       const result = validateRailway(nextBoard.grid, lvl);
@@ -196,7 +274,6 @@ export default function App() {
       setHintCell(null);
       setObjectiveMessage(levelRef.current.instruction);
 
-      // Keep piece selected if still in stock, otherwise auto-select next available piece
       if (res.board.inventory[type] <= 0) {
         setSelectedTrackType(pickFirstAvailableTrack(res.board.inventory));
       }
@@ -249,11 +326,19 @@ export default function App() {
     audio.unlockAudio();
     audio.playRotate();
     setRemoveMode(false);
-    setSelectedRotation((prev) => {
-      const next = rotatePieceCW(prev);
-      setDraggingTrack((d) => (d ? { ...d, rotation: next } : null));
-      return next;
-    });
+    if (screenRef.current === 'bridge') {
+      setSelectedBridgeRotation((prev) => {
+        const next = rotatePieceCW(prev);
+        setDraggingBridgePart((d) => (d ? { ...d, rotation: next } : null));
+        return next;
+      });
+    } else {
+      setSelectedRotation((prev) => {
+        const next = rotatePieceCW(prev);
+        setDraggingTrack((d) => (d ? { ...d, rotation: next } : null));
+        return next;
+      });
+    }
   }, [audio, trainPhase]);
 
   const handleHint = useCallback(() => {
@@ -308,6 +393,211 @@ export default function App() {
     }
   }, [audio, evaluateBoardAfterEdit, trainPhase]);
 
+  // -------------------------------------------------------------------------
+  // Bridge Builder Gameplay Handlers
+  // -------------------------------------------------------------------------
+  const startBridgeLevel = useCallback(
+    (bridgeId: string) => {
+      const bLvl = getBridgeLevelById(bridgeId);
+      const nextState = createInitialBridgeState(bLvl);
+      setBridgeState(nextState);
+      setSelectedBridgePart(pickFirstAvailableBridgePart(nextState.inventory));
+      setSelectedBridgeRotation(0);
+      setBridgeHintSlotId(null);
+      setIsBridgeBuildingAnim(false);
+      setRemoveMode(false);
+      setCameraMode('angled');
+      setObjectiveMessage(bLvl.instruction);
+      setTrainPhase('idle');
+      setCelebrationData(null);
+      setIsPaused(false);
+      setShowSettings(false);
+      setScreen('bridge');
+      audio.unlockAudio();
+      audio.playClick();
+    },
+    [audio],
+  );
+
+  const handleBridgeSlotPlace = useCallback(
+    (slotId: string, partType: BridgePartType, rotation: RotationStep) => {
+      if (trainPhase !== 'idle' || bridgeStateRef.current.isBuilt) return;
+      audio.unlockAudio();
+      const res = placeBridgePart(bridgeStateRef.current, slotId, partType, rotation);
+      if (!res.placed) {
+        audio.playInvalid();
+        if (res.reason) setObjectiveMessage(res.reason);
+        setBridgeState(res.state);
+        return;
+      }
+
+      audio.playBridgePartPlace(partType);
+      setBridgeState(res.state);
+      setBridgeHintSlotId(null);
+
+      if ((res.state.inventory[partType] ?? 0) <= 0) {
+        setSelectedBridgePart(pickFirstAvailableBridgePart(res.state.inventory));
+      }
+
+      const val = validateBridgeConstruction(res.state);
+      if (val.readyToBuild) {
+        setObjectiveMessage('Fantastic! Your bridge is ready! Press Build Bridge!');
+        audio.playCorrectConnect();
+      } else {
+        setObjectiveMessage(val.friendlyMessage);
+      }
+    },
+    [audio, trainPhase],
+  );
+
+  const handleBridgeSlotRotate = useCallback(
+    (slotId: string) => {
+      if (trainPhase !== 'idle' || bridgeStateRef.current.isBuilt) return;
+      audio.unlockAudio();
+      const res = rotateBridgePart(bridgeStateRef.current, slotId);
+      if (!res.rotated) return;
+      audio.playRotate();
+      setBridgeState(res.state);
+      setBridgeHintSlotId(null);
+      const val = validateBridgeConstruction(res.state);
+      setObjectiveMessage(
+        val.readyToBuild ? 'Fantastic! Your bridge is ready! Press Build Bridge!' : val.friendlyMessage,
+      );
+    },
+    [audio, trainPhase],
+  );
+
+  const handleBridgeSlotRemove = useCallback(
+    (slotId: string) => {
+      if (trainPhase !== 'idle' || bridgeStateRef.current.isBuilt) return;
+      audio.unlockAudio();
+      const res = removeBridgePart(bridgeStateRef.current, slotId);
+      if (!res.removed) return;
+      audio.playRemove();
+      setBridgeState(res.state);
+      setBridgeHintSlotId(null);
+      setSelectedBridgePart((prev) => prev ?? pickFirstAvailableBridgePart(res.state.inventory));
+      const val = validateBridgeConstruction(res.state);
+      setObjectiveMessage(val.friendlyMessage);
+    },
+    [audio, trainPhase],
+  );
+
+  const handleBridgeSelectDesign = useCallback(
+    (design: BridgeDesignType) => {
+      audio.unlockAudio();
+      audio.playClick();
+      setBridgeState((prev) => selectBridgeDesign(prev, design));
+    },
+    [audio],
+  );
+
+  const handleBridgeHint = useCallback(() => {
+    if (trainPhase !== 'idle' || bridgeStateRef.current.isBuilt) return;
+    audio.unlockAudio();
+    const hint = getBridgeHint(bridgeStateRef.current);
+    if (!hint) {
+      setObjectiveMessage('Fantastic! Your bridge is ready! Press Build Bridge!');
+      return;
+    }
+    audio.playHint();
+    setBridgeState((prev) => ({ ...prev, hintsUsed: prev.hintsUsed + 1 }));
+    setBridgeHintSlotId(hint.slotId);
+    setObjectiveMessage(hint.message);
+    if ((bridgeStateRef.current.inventory[hint.partType] ?? 0) > 0) {
+      setSelectedBridgePart(hint.partType);
+      setSelectedBridgeRotation(hint.rotation);
+      setRemoveMode(false);
+    }
+  }, [audio, trainPhase]);
+
+  const handleBridgeReset = useCallback(() => {
+    if (trainPhase !== 'idle') return;
+    audio.unlockAudio();
+    audio.playClick();
+    const fresh = createInitialBridgeState(bridgeStateRef.current.level);
+    setBridgeState(fresh);
+    setSelectedBridgePart(pickFirstAvailableBridgePart(fresh.inventory));
+    setSelectedBridgeRotation(0);
+    setBridgeHintSlotId(null);
+    setIsBridgeBuildingAnim(false);
+    setRemoveMode(false);
+    setObjectiveMessage(fresh.level.instruction);
+  }, [audio, trainPhase]);
+
+  const handleCheckBridge = useCallback(() => {
+    if (trainPhase !== 'idle') return;
+    audio.unlockAudio();
+    const val = validateBridgeConstruction(bridgeStateRef.current);
+    if (val.readyToBuild) {
+      audio.playCorrectConnect();
+      setObjectiveMessage('Fantastic! Your bridge is ready! Press Build Bridge!');
+    } else {
+      audio.playInvalid();
+      setObjectiveMessage(val.friendlyMessage);
+      const hint = getBridgeHint(bridgeStateRef.current);
+      if (hint) setBridgeHintSlotId(hint.slotId);
+    }
+  }, [audio, trainPhase]);
+
+  const handleBuildBridge = useCallback(() => {
+    if (trainPhase !== 'idle' || isBridgeBuildingAnim) return;
+    audio.unlockAudio();
+    const res = markBridgeBuilt(bridgeStateRef.current);
+    if (!res.built) {
+      audio.playInvalid();
+      setObjectiveMessage(res.validation.friendlyMessage);
+      const hint = getBridgeHint(bridgeStateRef.current);
+      if (hint) setBridgeHintSlotId(hint.slotId);
+      return;
+    }
+
+    setBridgeState(res.state);
+    setBridgeHintSlotId(null);
+    setRemoveMode(false);
+    setDraggingBridgePart(null);
+    setIsBridgeBuildingAnim(true);
+    setObjectiveMessage('Fantastic! Your bridge is ready!');
+    audio.playBridgeBuild();
+    setBridgeBuildTrigger((n) => n + 1);
+  }, [audio, isBridgeBuildingAnim, trainPhase]);
+
+  const launchBridgeTrainRun = useCallback(() => {
+    setTrainPhase('celebrate_start');
+    setCameraMode('follow');
+    setObjectiveMessage('Choo Choo! Crossing your brand-new bridge!');
+    audio.playWhistle();
+  }, [audio]);
+
+  const handleBridgeBuildAnimDone = useCallback(() => {
+    setIsBridgeBuildingAnim(false);
+    const cur = bridgeStateRef.current;
+    if (cur.level.hasDrawbridge && !cur.drawbridgeLowered) {
+      setObjectiveMessage('Drawbridge built! Press Lower Drawbridge so the train can cross!');
+    } else {
+      launchBridgeTrainRun();
+    }
+  }, [launchBridgeTrainRun]);
+
+  const handleToggleDrawbridge = useCallback(() => {
+    const cur = bridgeStateRef.current;
+    if (!cur.level.hasDrawbridge || trainPhase !== 'idle') return;
+    audio.unlockAudio();
+    audio.playDrawbridgeMove();
+    const nextLowered = !cur.drawbridgeLowered;
+    const nextState = setDrawbridgeLowered(cur, nextLowered);
+    setBridgeState(nextState);
+    if (nextLowered && nextState.isBuilt) {
+      setObjectiveMessage('Drawbridge lowered! All aboard!');
+      window.setTimeout(() => {
+        launchBridgeTrainRun();
+      }, 750);
+    }
+  }, [audio, launchBridgeTrainRun, trainPhase]);
+
+  // -------------------------------------------------------------------------
+  // Shared Train Run Callbacks (Standard Railway & Bridge Builder!)
+  // -------------------------------------------------------------------------
   const handleTrainDepart = useCallback(() => {
     setTrainPhase('riding');
   }, []);
@@ -316,29 +606,51 @@ export default function App() {
     audio.playChug();
   }, [audio]);
 
+  const handleTrainTunnelEnter = useCallback(() => {
+    audio.playTunnelWhoosh();
+  }, [audio]);
+
   const handleTrainArrived = useCallback(() => {
     setTrainPhase('arrived');
     audio.playArrival();
 
-    const rewards = calculateLevelRewards(
-      levelRef.current,
-      boardRef.current.hintsUsed,
-      boardRef.current.movesCount,
-    );
-    const unlocked = recordLevelComplete(levelRef.current.id, rewards.stars, rewards.coins);
+    if (screenRef.current === 'bridge') {
+      const bState = bridgeStateRef.current;
+      const rewards = calculateBridgeRewards(
+        bState.level,
+        bState.mistakes,
+        bState.hintsUsed,
+      );
+      const unlocked = recordBridgeComplete(bState.level.id, rewards.stars, rewards.coins);
+      window.setTimeout(() => {
+        audio.playCelebration();
+        setCelebrationData({
+          earnedStars: rewards.stars,
+          earnedCoins: rewards.coins,
+          newlyUnlockedTrains: unlocked.newlyUnlockedTrains,
+          newlyUnlockedAchievements: unlocked.newlyUnlockedAchievements,
+        });
+      }, 650);
+    } else {
+      const rewards = calculateLevelRewards(
+        levelRef.current,
+        boardRef.current.hintsUsed,
+        boardRef.current.movesCount,
+      );
+      const unlocked = recordLevelComplete(levelRef.current.id, rewards.stars, rewards.coins);
+      window.setTimeout(() => {
+        audio.playCelebration();
+        setCelebrationData({
+          earnedStars: rewards.stars,
+          earnedCoins: rewards.coins,
+          newlyUnlockedTrains: unlocked.newlyUnlockedTrains,
+          newlyUnlockedAchievements: unlocked.newlyUnlockedAchievements,
+        });
+      }, 650);
+    }
+  }, [audio, recordBridgeComplete, recordLevelComplete]);
 
-    window.setTimeout(() => {
-      audio.playCelebration();
-      setCelebrationData({
-        earnedStars: rewards.stars,
-        earnedCoins: rewards.coins,
-        newlyUnlockedTrains: unlocked.newlyUnlockedTrains,
-        newlyUnlockedAchievements: unlocked.newlyUnlockedAchievements,
-      });
-    }, 650);
-  }, [audio, recordLevelComplete]);
-
-  // Global keyboard shortcuts (R rotate, Escape pause/close, Enter/Space start on title)
+  // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
@@ -347,6 +659,7 @@ export default function App() {
         e.preventDefault();
         audio.unlockAudio();
         audio.playClick();
+        setLevelSelectInitialTab('countryside');
         setScreen('levels');
         return;
       }
@@ -360,13 +673,18 @@ export default function App() {
           setScreen('menu');
           return;
         }
-        if (screen === 'playing' && !celebrationData) {
+        if ((screen === 'playing' || screen === 'bridge') && !celebrationData) {
           setIsPaused((prev) => !prev);
           return;
         }
       }
 
-      if (screen === 'playing' && !isPaused && !showSettings && !celebrationData) {
+      if (
+        (screen === 'playing' || screen === 'bridge') &&
+        !isPaused &&
+        !showSettings &&
+        !celebrationData
+      ) {
         if (e.key === 'r' || e.key === 'R') {
           e.preventDefault();
           handleRotateSelected();
@@ -379,9 +697,25 @@ export default function App() {
   }, [audio, celebrationData, handleRotateSelected, isPaused, screen, showSettings]);
 
   const sceneMode: SceneMode =
-    screen === 'playing' ? 'gameplay' : screen === 'trains' ? 'garage' : 'menu';
-  const activeWorld = screen === 'playing' ? currentLevel.world : 'countryside';
-  const activeTrainForScene: TrainId = screen === 'trains' ? previewTrainId : progress.selectedTrain;
+    screen === 'playing'
+      ? 'gameplay'
+      : screen === 'bridge'
+        ? 'bridge'
+        : screen === 'trains'
+          ? 'garage'
+          : 'menu';
+
+  const activeWorld =
+    screen === 'playing'
+      ? currentLevel.world
+      : screen === 'bridge'
+        ? bridgeState.level.world
+        : 'countryside';
+
+  const activeTrainForScene: TrainId =
+    screen === 'trains' ? previewTrainId : progress.selectedTrain;
+
+  const nextBridgeDef = BRIDGE_LEVELS.find((b) => b.order === bridgeState.level.order + 1);
 
   return (
     <main className="relative w-full h-full overflow-hidden">
@@ -397,6 +731,7 @@ export default function App() {
         removeMode={removeMode}
         draggingTrack={draggingTrack}
         cameraMode={cameraMode}
+        cameraCommand={cameraCommand}
         graphicsQuality={progress.settings.graphicsQuality}
         cameraSensitivity={progress.settings.cameraSensitivity}
         hintCell={hintCell}
@@ -404,14 +739,28 @@ export default function App() {
         solvedPath={solvedPath}
         trainPhase={trainPhase}
         paused={isPaused}
+        bridgeState={screen === 'bridge' ? bridgeState : null}
+        selectedBridgePart={selectedBridgePart}
+        selectedBridgeRotation={selectedBridgeRotation}
+        draggingBridgePart={draggingBridgePart}
+        bridgeHintSlotId={bridgeHintSlotId}
+        bridgeBuildTrigger={bridgeBuildTrigger}
         onCellPlace={handleCellPlace}
         onCellRotate={handleCellRotate}
         onCellRemove={handleCellRemove}
+        onBridgeSlotPlace={handleBridgeSlotPlace}
+        onBridgeSlotRotate={handleBridgeSlotRotate}
+        onBridgeSlotRemove={handleBridgeSlotRemove}
+        onBridgeBuildAnimDone={handleBridgeBuildAnimDone}
         onInvalidDrop={handleInvalidDrop}
         onTrainDepart={handleTrainDepart}
         onTrainChug={handleTrainChug}
+        onTrainTunnelEnter={handleTrainTunnelEnter}
         onTrainArrived={handleTrainArrived}
-        onDragEnd={() => setDraggingTrack(null)}
+        onDragEnd={() => {
+          setDraggingTrack(null);
+          setDraggingBridgePart(null);
+        }}
       />
 
       {/* Main Menu */}
@@ -419,14 +768,23 @@ export default function App() {
         <MainMenu
           totalStars={totalStars}
           completedLevels={completedLevelsCount}
+          completedBridges={completedBridgesCount}
           onPlay={() => {
             audio.unlockAudio();
             audio.playClick();
+            setLevelSelectInitialTab('countryside');
+            setScreen('levels');
+          }}
+          onBridgeBuilder={() => {
+            audio.unlockAudio();
+            audio.playClick();
+            setLevelSelectInitialTab('bridges');
             setScreen('levels');
           }}
           onLevelSelect={() => {
             audio.unlockAudio();
             audio.playClick();
+            setLevelSelectInitialTab('countryside');
             setScreen('levels');
           }}
           onMyTrains={() => {
@@ -448,13 +806,17 @@ export default function App() {
         />
       )}
 
-      {/* Level Select (50 Levels / 4 Worlds) */}
+      {/* Level Select (60 Levels / 5 Worlds + 7 Bridge Builder Challenges) */}
       {screen === 'levels' && (
         <LevelSelect
+          initialTab={levelSelectInitialTab}
           levelStars={progress.levelStars}
+          bridgeStars={progress.bridgeStars}
           totalStars={totalStars}
           isLevelUnlocked={isLevelUnlocked}
+          isBridgeUnlocked={isBridgeUnlocked}
           onSelectLevel={startLevel}
+          onSelectBridge={startBridgeLevel}
           onBack={() => {
             audio.playClick();
             setScreen('menu');
@@ -494,6 +856,7 @@ export default function App() {
           totalStars={totalStars}
           coins={progress.coins}
           completedLevels={completedLevelsCount}
+          completedBridges={completedBridgesCount}
           unlockedAchievements={progress.unlockedAchievements}
           unlockedTrains={progress.unlockedTrains}
           onBack={() => {
@@ -503,7 +866,7 @@ export default function App() {
         />
       )}
 
-      {/* Gameplay HUD */}
+      {/* Standard Railway Puzzle HUD */}
       {screen === 'playing' && (
         <GameHUD
           level={currentLevel}
@@ -525,9 +888,17 @@ export default function App() {
             audio.playClick();
             setCameraMode((prev) => (prev === 'angled' ? 'top' : 'angled'));
           }}
+          onCameraZoomIn={() => sendCameraCommand('zoom_in')}
+          onCameraZoomOut={() => sendCameraCommand('zoom_out')}
+          onCameraRotateLeft={() => sendCameraCommand('rotate_left')}
+          onCameraRotateRight={() => sendCameraCommand('rotate_right')}
+          onCameraReset={() => sendCameraCommand('reset')}
           onToggleSound={() => {
             const next = !progress.settings.sfxEnabled;
-            updateSettings({ sfxEnabled: next, musicEnabled: next ? progress.settings.musicEnabled : false });
+            updateSettings({
+              sfxEnabled: next,
+              musicEnabled: next ? progress.settings.musicEnabled : false,
+            });
           }}
           onOpenSettings={() => {
             audio.playClick();
@@ -556,6 +927,71 @@ export default function App() {
         />
       )}
 
+      {/* Interactive 3D Bridge Builder HUD & Toolbox */}
+      {screen === 'bridge' && (
+        <BridgeToolbox
+          bridgeState={bridgeState}
+          validation={bridgeValidation}
+          totalStars={totalStars}
+          sfxEnabled={progress.settings.sfxEnabled}
+          cameraMode={cameraMode}
+          objectiveMessage={objectiveMessage}
+          trainPhase={trainPhase}
+          selectedPart={selectedBridgePart}
+          selectedRotation={selectedBridgeRotation}
+          removeMode={removeMode}
+          isBuildingAnim={isBridgeBuildingAnim}
+          onHome={() => {
+            audio.playClick();
+            setScreen('menu');
+            setIsPaused(false);
+          }}
+          onToggleCamera={() => {
+            audio.playClick();
+            setCameraMode((prev) => (prev === 'angled' ? 'top' : 'angled'));
+          }}
+          onCameraZoomIn={() => sendCameraCommand('zoom_in')}
+          onCameraZoomOut={() => sendCameraCommand('zoom_out')}
+          onCameraRotateLeft={() => sendCameraCommand('rotate_left')}
+          onCameraRotateRight={() => sendCameraCommand('rotate_right')}
+          onCameraReset={() => sendCameraCommand('reset')}
+          onToggleSound={() => {
+            const next = !progress.settings.sfxEnabled;
+            updateSettings({
+              sfxEnabled: next,
+              musicEnabled: next ? progress.settings.musicEnabled : false,
+            });
+          }}
+          onOpenSettings={() => {
+            audio.playClick();
+            setShowSettings(true);
+          }}
+          onSelectDesign={handleBridgeSelectDesign}
+          onSelectPart={(part) => {
+            audio.unlockAudio();
+            audio.playClick();
+            setRemoveMode(false);
+            setSelectedBridgePart(part);
+          }}
+          onStartDragPart={(part) => {
+            audio.unlockAudio();
+            setRemoveMode(false);
+            setSelectedBridgePart(part);
+            setDraggingBridgePart({ partType: part, rotation: selectedBridgeRotation });
+          }}
+          onRotate={handleRotateSelected}
+          onToggleRemove={() => {
+            audio.playClick();
+            setRemoveMode((prev) => !prev);
+          }}
+          onHint={handleBridgeHint}
+          onReset={handleBridgeReset}
+          onCheckBridge={handleCheckBridge}
+          onBuildBridge={handleBuildBridge}
+          onToggleDrawbridge={handleToggleDrawbridge}
+        />
+      )}
+
       {/* Dragging Track Cursor Indicator */}
       {draggingTrack && dragPointer && (
         <div
@@ -563,52 +999,102 @@ export default function App() {
           style={{ left: dragPointer.x, top: dragPointer.y }}
           aria-hidden="true"
         >
-          <TrackPieceIcon type={draggingTrack.type} rotation={draggingTrack.rotation} size={46} />
+          <TrackPieceIcon
+            type={draggingTrack.type}
+            rotation={draggingTrack.rotation}
+            size={46}
+          />
         </div>
       )}
 
-      {/* Pause Modal */}
-      {screen === 'playing' && isPaused && !celebrationData && !showSettings && (
-        <PauseModal
-          levelId={currentLevel.id}
-          levelTitle={currentLevel.title}
-          onResume={() => {
-            audio.playClick();
-            setIsPaused(false);
-          }}
-          onRestart={() => {
-            setIsPaused(false);
-            handleReset();
-          }}
-          onLevelSelect={() => {
-            audio.playClick();
-            setIsPaused(false);
-            setScreen('levels');
-          }}
-          onMainMenu={() => {
-            audio.playClick();
-            setIsPaused(false);
-            setScreen('menu');
-          }}
-        />
+      {/* Dragging Bridge Part Cursor Indicator */}
+      {draggingBridgePart && dragPointer && (
+        <div
+          className="fixed z-40 pointer-events-none -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-[#fff8eb]/95 border-2 border-[#f59f00] p-1.5 shadow-lg"
+          style={{ left: dragPointer.x, top: dragPointer.y }}
+          aria-hidden="true"
+        >
+          <BridgePartIcon
+            partType={draggingBridgePart.partType}
+            rotation={draggingBridgePart.rotation}
+            size={46}
+          />
+        </div>
       )}
 
-      {/* Level Completion Celebration Modal */}
-      {screen === 'playing' && celebrationData && (
+      {/* Pause Modal (Railway or Bridge) */}
+      {(screen === 'playing' || screen === 'bridge') &&
+        isPaused &&
+        !celebrationData &&
+        !showSettings && (
+          <PauseModal
+            levelId={screen === 'bridge' ? bridgeState.level.order : currentLevel.id}
+            levelTitle={
+              screen === 'bridge'
+                ? `Bridge: ${bridgeState.level.title}`
+                : currentLevel.title
+            }
+            onResume={() => {
+              audio.playClick();
+              setIsPaused(false);
+            }}
+            onRestart={() => {
+              setIsPaused(false);
+              if (screen === 'bridge') handleBridgeReset();
+              else handleReset();
+            }}
+            onLevelSelect={() => {
+              audio.playClick();
+              setIsPaused(false);
+              setLevelSelectInitialTab(screen === 'bridge' ? 'bridges' : currentLevel.world);
+              setScreen('levels');
+            }}
+            onMainMenu={() => {
+              audio.playClick();
+              setIsPaused(false);
+              setScreen('menu');
+            }}
+          />
+        )}
+
+      {/* Completion Celebration Modal (Railway Level OR Bridge Challenge) */}
+      {(screen === 'playing' || screen === 'bridge') && celebrationData && (
         <Celebration
-          levelId={currentLevel.id}
-          levelTitle={currentLevel.title}
+          levelId={screen === 'bridge' ? bridgeState.level.order : currentLevel.id}
+          levelTitle={
+            screen === 'bridge' ? bridgeState.level.title : currentLevel.title
+          }
+          badgeLabel={
+            screen === 'bridge'
+              ? `Bridge Challenge ${bridgeState.level.order} Complete!`
+              : undefined
+          }
+          nextButtonLabel={screen === 'bridge' ? 'Next Bridge' : 'Next Level'}
           earnedStars={celebrationData.earnedStars}
           earnedCoins={celebrationData.earnedCoins}
           totalStars={totalStars}
           newlyUnlockedTrains={celebrationData.newlyUnlockedTrains}
           newlyUnlockedAchievements={celebrationData.newlyUnlockedAchievements}
-          hasNextLevel={currentLevel.id < LEVELS.length}
-          onNextLevel={() => startLevel(currentLevel.id + 1)}
-          onReplay={() => startLevel(currentLevel.id)}
+          hasNextLevel={
+            screen === 'bridge'
+              ? Boolean(nextBridgeDef)
+              : currentLevel.id < LEVELS.length
+          }
+          onNextLevel={() => {
+            if (screen === 'bridge' && nextBridgeDef) {
+              startBridgeLevel(nextBridgeDef.id);
+            } else {
+              startLevel(currentLevel.id + 1);
+            }
+          }}
+          onReplay={() => {
+            if (screen === 'bridge') startBridgeLevel(bridgeState.level.id);
+            else startLevel(currentLevel.id);
+          }}
           onLevelSelect={() => {
             audio.playClick();
             setCelebrationData(null);
+            setLevelSelectInitialTab(screen === 'bridge' ? 'bridges' : currentLevel.world);
             setScreen('levels');
           }}
         />

@@ -1,10 +1,11 @@
-import { ArrowLeft, Award, Coins, Crown, Sparkles, Star, TrainFront, Trophy } from 'lucide-react';
+import { ArrowLeft, Award, Coins, Crown, Hammer, Sparkles, Star, TrainFront, Trophy } from 'lucide-react';
 import { ACHIEVEMENTS, TRAINS, type AchievementDefinition, type TrainId } from '../data/trains';
 
 interface RewardsModalProps {
   totalStars: number;
   coins: number;
   completedLevels: number;
+  completedBridges: number;
   unlockedAchievements: string[];
   unlockedTrains: TrainId[];
   onBack: () => void;
@@ -23,6 +24,8 @@ function AchievementIcon({ icon, unlocked }: { icon: AchievementDefinition['icon
       return <Sparkles className={cls} />;
     case 'star':
       return <Star className={cls} />;
+    case 'bridge':
+      return <Hammer className={cls} />;
     default:
       return <Award className={cls} />;
   }
@@ -32,6 +35,7 @@ export function RewardsModal({
   totalStars,
   coins,
   completedLevels,
+  completedBridges,
   unlockedAchievements,
   unlockedTrains,
   onBack,
@@ -63,34 +67,44 @@ export function RewardsModal({
 
         <div className="p-5 overflow-y-auto custom-scroll space-y-5">
           {/* Summary Counters */}
-          <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-2xl bg-[#fff9db] border-2 border-[#ffe066] p-4 text-center">
-              <Star className="w-7 h-7 fill-amber-400 text-amber-500 mx-auto mb-1" />
-              <div className="font-display font-bold text-2xl sm:text-3xl text-slate-900 tabular-nums">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="rounded-2xl bg-[#fff9db] border-2 border-[#ffe066] p-3.5 text-center">
+              <Star className="w-6 h-6 fill-amber-400 text-amber-500 mx-auto mb-1" />
+              <div className="font-display font-bold text-2xl text-slate-900 tabular-nums">
                 {totalStars}
               </div>
-              <div className="text-xs font-extrabold text-amber-800 uppercase tracking-wide">
+              <div className="text-[11px] font-extrabold text-amber-800 uppercase tracking-wide">
                 Total Stars
               </div>
             </div>
 
-            <div className="rounded-2xl bg-[#e7f5ff] border-2 border-[#74c0fc] p-4 text-center">
-              <Coins className="w-7 h-7 text-sky-600 mx-auto mb-1" />
-              <div className="font-display font-bold text-2xl sm:text-3xl text-slate-900 tabular-nums">
+            <div className="rounded-2xl bg-[#e7f5ff] border-2 border-[#74c0fc] p-3.5 text-center">
+              <Coins className="w-6 h-6 text-sky-600 mx-auto mb-1" />
+              <div className="font-display font-bold text-2xl text-slate-900 tabular-nums">
                 {coins}
               </div>
-              <div className="text-xs font-extrabold text-sky-800 uppercase tracking-wide">
+              <div className="text-[11px] font-extrabold text-sky-800 uppercase tracking-wide">
                 Railway Coins
               </div>
             </div>
 
-            <div className="rounded-2xl bg-[#ebfbee] border-2 border-[#8ce99a] p-4 text-center">
-              <Trophy className="w-7 h-7 text-emerald-600 mx-auto mb-1" />
-              <div className="font-display font-bold text-2xl sm:text-3xl text-slate-900 tabular-nums">
-                {completedLevels} / 50
+            <div className="rounded-2xl bg-[#ebfbee] border-2 border-[#8ce99a] p-3.5 text-center">
+              <Trophy className="w-6 h-6 text-emerald-600 mx-auto mb-1" />
+              <div className="font-display font-bold text-2xl text-slate-900 tabular-nums">
+                {completedLevels} / 60
               </div>
-              <div className="text-xs font-extrabold text-emerald-800 uppercase tracking-wide">
+              <div className="text-[11px] font-extrabold text-emerald-800 uppercase tracking-wide">
                 Levels Cleared
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-[#fff4e6] border-2 border-[#ffc078] p-3.5 text-center">
+              <Hammer className="w-6 h-6 text-orange-600 mx-auto mb-1" />
+              <div className="font-display font-bold text-2xl text-slate-900 tabular-nums">
+                {completedBridges} / 7
+              </div>
+              <div className="text-[11px] font-extrabold text-orange-800 uppercase tracking-wide">
+                Bridges Built
               </div>
             </div>
           </div>

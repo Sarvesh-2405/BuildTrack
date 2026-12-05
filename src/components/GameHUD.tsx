@@ -1,4 +1,16 @@
-import { Camera, Home, Settings, Star, Volume2, VolumeX } from 'lucide-react';
+import {
+  Camera,
+  Compass,
+  Home,
+  RotateCcw,
+  RotateCw,
+  Settings,
+  Star,
+  Volume2,
+  VolumeX,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import {
   WORLD_THEMES,
   type CameraMode,
@@ -22,6 +34,11 @@ interface GameHUDProps {
   removeMode: boolean;
   onHome: () => void;
   onToggleCamera: () => void;
+  onCameraZoomIn: () => void;
+  onCameraZoomOut: () => void;
+  onCameraRotateLeft: () => void;
+  onCameraRotateRight: () => void;
+  onCameraReset: () => void;
   onToggleSound: () => void;
   onOpenSettings: () => void;
   onSelectTrack: (type: PlaceableTrackType) => void;
@@ -46,6 +63,11 @@ export function GameHUD({
   removeMode,
   onHome,
   onToggleCamera,
+  onCameraZoomIn,
+  onCameraZoomOut,
+  onCameraRotateLeft,
+  onCameraRotateRight,
+  onCameraReset,
   onToggleSound,
   onOpenSettings,
   onSelectTrack,
@@ -63,7 +85,7 @@ export function GameHUD({
     <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-3 sm:p-4">
       {/* Top Perimeter HUD Bar */}
       <div className="flex items-start justify-between gap-2 sm:gap-4">
-        {/* Top-Left: Home + World & Level + Camera Switch */}
+        {/* Top-Left: Home + World & Level + Expanded Camera Explorer */}
         <div className="pointer-events-auto flex items-center gap-2">
           <button
             type="button"
@@ -86,18 +108,65 @@ export function GameHUD({
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onToggleCamera();
-            }}
-            aria-label="Switch Camera View"
-            className="toy-btn hidden sm:flex items-center gap-1.5 h-11 px-3.5 rounded-2xl storybook-card text-slate-800 font-display font-semibold text-sm hover:bg-sky-50 whitespace-nowrap"
-          >
-            <Camera className="w-4 h-4 text-sky-600" />
-            {cameraMode === 'top' ? 'Top View' : cameraMode === 'follow' ? 'Follow Train' : '3D View'}
-          </button>
+          <div className="hidden md:flex items-center gap-1 storybook-card rounded-2xl p-1 h-11">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onToggleCamera();
+              }}
+              aria-label="Switch Camera View"
+              className="toy-btn flex items-center gap-1 px-2.5 h-9 rounded-xl text-slate-800 font-display font-semibold text-xs hover:bg-sky-50 whitespace-nowrap"
+            >
+              <Camera className="w-4 h-4 text-sky-600" />
+              {cameraMode === 'top' ? 'Top' : cameraMode === 'follow' ? 'Follow' : '3D'}
+            </button>
+            <button
+              type="button"
+              onClick={onCameraZoomIn}
+              aria-label="Zoom In"
+              title="Zoom In"
+              className="toy-btn w-8 h-9 rounded-xl flex items-center justify-center text-slate-700 hover:bg-sky-50"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onCameraZoomOut}
+              aria-label="Zoom Out"
+              title="Zoom Out"
+              className="toy-btn w-8 h-9 rounded-xl flex items-center justify-center text-slate-700 hover:bg-sky-50"
+            >
+              <ZoomOut className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onCameraRotateLeft}
+              aria-label="Rotate Camera Left"
+              title="Rotate Left"
+              className="toy-btn w-8 h-9 rounded-xl flex items-center justify-center text-slate-700 hover:bg-sky-50"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onCameraRotateRight}
+              aria-label="Rotate Camera Right"
+              title="Rotate Right"
+              className="toy-btn w-8 h-9 rounded-xl flex items-center justify-center text-slate-700 hover:bg-sky-50"
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onCameraReset}
+              aria-label="Reset Camera"
+              title="Center View"
+              className="toy-btn w-8 h-9 rounded-xl flex items-center justify-center text-slate-700 hover:bg-sky-50"
+            >
+              <Compass className="w-4 h-4 text-amber-600" />
+            </button>
+          </div>
         </div>
 
         {/* Top-Center: Objective Instruction / Completion Banner */}

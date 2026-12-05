@@ -1,9 +1,11 @@
-import { Map, Play, Settings, Star, TrainFront, Trophy } from 'lucide-react';
+import { Hammer, Map, Play, Settings, Star, TrainFront, Trophy } from 'lucide-react';
 
 interface MainMenuProps {
   totalStars: number;
   completedLevels: number;
+  completedBridges: number;
   onPlay: () => void;
+  onBridgeBuilder: () => void;
   onLevelSelect: () => void;
   onMyTrains: () => void;
   onMyRewards: () => void;
@@ -13,7 +15,9 @@ interface MainMenuProps {
 export function MainMenu({
   totalStars,
   completedLevels,
+  completedBridges,
   onPlay,
+  onBridgeBuilder,
   onLevelSelect,
   onMyTrains,
   onMyRewards,
@@ -100,33 +104,46 @@ export function MainMenu({
           </svg>
         </div>
 
-        {/* Clean unboxed metadata strip */}
-        {completedLevels > 0 && (
+        {(completedLevels > 0 || completedBridges > 0) && (
           <div className="mt-2 px-4 py-1 rounded-full bg-white/85 text-slate-700 font-bold text-sm flex items-center gap-3 shadow-sm tabular-nums">
             <span className="inline-flex items-center gap-1 text-amber-600">
               <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
               {totalStars} Stars
             </span>
             <span aria-hidden="true" className="text-slate-300">·</span>
-            <span>{completedLevels} / 50 Levels</span>
+            <span>{completedLevels} / 60 Levels</span>
+            <span aria-hidden="true" className="text-slate-300">·</span>
+            <span>{completedBridges} / 7 Bridges</span>
           </div>
         )}
       </div>
 
-      {/* Center stays 100% open so the live 3D cartoon train chugging in the countryside shines! */}
+      {/* Center stays 100% open so the live 3D cartoon train chugging in the expanded countryside shines! */}
 
       {/* Bottom Menu Action Dock */}
       <div className="flex flex-col items-center gap-3 pb-2 sm:pb-4">
-        {/* Primary CTA */}
-        <button
-          type="button"
-          data-start="true"
-          onClick={onPlay}
-          className="pointer-events-auto toy-btn flex items-center justify-center gap-3 px-10 py-4 rounded-3xl bg-[#22a052] hover:bg-[#1e8e48] text-white font-display font-bold text-2xl sm:text-3xl tracking-wide shadow-[0_6px_0_#156c36,0_12px_24px_rgba(21,108,54,0.35)] border-2 border-[#7ce09b] whitespace-nowrap"
-        >
-          <Play className="w-7 h-7 fill-white" />
-          PLAY
-        </button>
+        {/* Primary CTAs: PLAY + BRIDGE BUILDER */}
+        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            data-start="true"
+            onClick={onPlay}
+            className="toy-btn flex items-center justify-center gap-3 px-9 py-4 rounded-3xl bg-[#22a052] hover:bg-[#1e8e48] text-white font-display font-bold text-2xl sm:text-3xl tracking-wide shadow-[0_6px_0_#156c36,0_12px_24px_rgba(21,108,54,0.35)] border-2 border-[#7ce09b] whitespace-nowrap"
+          >
+            <Play className="w-7 h-7 fill-white" />
+            PLAY
+          </button>
+
+          <button
+            type="button"
+            data-testid="menu-bridge-builder-btn"
+            onClick={onBridgeBuilder}
+            className="toy-btn flex items-center justify-center gap-2.5 px-7 py-4 rounded-3xl bg-[#f59f00] hover:bg-[#e67700] text-white font-display font-bold text-xl sm:text-2xl tracking-wide shadow-[0_6px_0_#b45309,0_12px_24px_rgba(180,83,9,0.32)] border-2 border-[#ffe066] whitespace-nowrap"
+          >
+            <Hammer className="w-6 h-6" />
+            BRIDGE BUILDER
+          </button>
+        </div>
 
         {/* Secondary Navigation Row */}
         <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
@@ -168,7 +185,7 @@ export function MainMenu({
         </div>
 
         <p className="text-xs sm:text-sm font-bold text-slate-800/80 bg-white/75 px-3.5 py-1 rounded-full">
-          Drag or Tap Tracks · R Rotate · Mouse Wheel Zoom · Esc Pause
+          Drag or Tap Tracks &amp; Bridges · R Rotate · WASD Pan · Wheel Zoom · Esc Pause
         </p>
       </div>
     </div>

@@ -105,7 +105,11 @@ export function getPieceForDirections(
 
   if (isEW || isNS) {
     const type: PlaceableTrackType =
-      terrain === 'river' ? 'bridge' : terrain === 'mountain' ? 'tunnel' : 'straight';
+      terrain === 'river' || terrain === 'ice' || terrain === 'valley'
+        ? 'bridge'
+        : terrain === 'mountain'
+          ? 'tunnel'
+          : 'straight';
     return { type, rotation: isEW ? 0 : 90 };
   }
 
@@ -120,15 +124,15 @@ export function getPieceForDirections(
 
 /**
  * Terrain compatibility rules:
- * - river    -> ONLY bridge
- * - mountain -> ONLY tunnel
- * - grass    -> straight or curve
+ * - river / ice / valley -> ONLY bridge
+ * - mountain             -> ONLY tunnel
+ * - grass                -> straight or curve
  */
 export function canPlaceTrackOnTerrain(
   trackType: PlaceableTrackType,
   terrain: TerrainType,
 ): boolean {
-  if (terrain === 'river') return trackType === 'bridge';
+  if (terrain === 'river' || terrain === 'ice' || terrain === 'valley') return trackType === 'bridge';
   if (terrain === 'mountain') return trackType === 'tunnel';
   return trackType === 'straight' || trackType === 'curve';
 }
@@ -144,6 +148,12 @@ export function canPlaceTrackAtCell(
   if (!canPlaceTrackOnTerrain(trackType, cell.terrain)) {
     if (cell.terrain === 'river') {
       return { valid: false, reason: 'Use a River Bridge to cross the water!' };
+    }
+    if (cell.terrain === 'ice') {
+      return { valid: false, reason: 'Use a River Bridge to cross the frozen stream!' };
+    }
+    if (cell.terrain === 'valley') {
+      return { valid: false, reason: 'Use a Bridge to span the deep valley!' };
     }
     if (cell.terrain === 'mountain') {
       return { valid: false, reason: 'Use a Mountain Tunnel to go through rock!' };

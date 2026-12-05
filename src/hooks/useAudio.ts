@@ -13,6 +13,10 @@ export interface AudioController {
   playArrival: () => void;
   playCelebration: () => void;
   playReward: () => void;
+  playBridgePartPlace: (partType: string) => void;
+  playBridgeBuild: () => void;
+  playDrawbridgeMove: () => void;
+  playTunnelWhoosh: () => void;
   unlockAudio: () => void;
 }
 
@@ -251,6 +255,51 @@ export function useAudio(musicEnabled: boolean, sfxEnabled: boolean): AudioContr
     playTone(1174.66, 0.26, 'sine', 0.15, 0.18);
   }, [playTone]);
 
+  const playBridgePartPlace = useCallback(
+    (partType: string) => {
+      if (partType === 'stone_block' || partType === 'support_column') {
+        // Heavy satisfying stone thud + chime
+        playTone(145, 0.14, 'triangle', 0.19, 0, 88);
+        playTone(392, 0.12, 'sine', 0.1, 0.04, 440);
+      } else if (partType === 'metal_beam' || partType === 'bridge_rail' || partType === 'drawbridge_leaf') {
+        // Crisp toy steel clink
+        playTone(680, 0.11, 'triangle', 0.14, 0, 860);
+        playTone(1020, 0.14, 'sine', 0.09, 0.03, 940);
+      } else if (partType === 'rainbow_span' || partType === 'suspension_cable') {
+        // Magical sparkle / cable twang
+        playTone(523.25, 0.14, 'sine', 0.12, 0, 783.99);
+        playTone(880, 0.18, 'triangle', 0.11, 0.06, 1046.5);
+      } else {
+        // Warm wooden plank knock
+        playTone(240, 0.09, 'triangle', 0.17, 0, 175);
+        playTone(493.88, 0.12, 'sine', 0.12, 0.03, 587.33);
+      }
+    },
+    [playTone],
+  );
+
+  const playBridgeBuild = useCallback(() => {
+    // Playful multi-phase construction assembly sequence (pillars -> deck -> rails -> sparkle!)
+    playTone(196, 0.18, 'triangle', 0.16, 0.0, 293.66);
+    playTone(261.63, 0.16, 'triangle', 0.15, 0.22, 349.23);
+    playTone(392.0, 0.16, 'triangle', 0.15, 0.45, 523.25);
+    playTone(523.25, 0.18, 'sine', 0.14, 0.72);
+    playTone(659.25, 0.18, 'sine', 0.14, 0.86);
+    playTone(783.99, 0.24, 'triangle', 0.16, 1.0);
+    playTone(1046.5, 0.36, 'sine', 0.16, 1.15);
+  }, [playTone]);
+
+  const playDrawbridgeMove = useCallback(() => {
+    // Gentle mechanical gear whir + brass lock bell
+    playTone(180, 0.28, 'sawtooth', 0.05, 0, 260);
+    playTone(260, 0.32, 'triangle', 0.07, 0.25, 220);
+    playTone(880, 0.22, 'sine', 0.12, 0.56);
+  }, [playTone]);
+
+  const playTunnelWhoosh = useCallback(() => {
+    playTone(320, 0.22, 'sine', 0.08, 0, 180);
+  }, [playTone]);
+
   return {
     playClick,
     playPlace,
@@ -264,6 +313,10 @@ export function useAudio(musicEnabled: boolean, sfxEnabled: boolean): AudioContr
     playArrival,
     playCelebration,
     playReward,
+    playBridgePartPlace,
+    playBridgeBuild,
+    playDrawbridgeMove,
+    playTunnelWhoosh,
     unlockAudio,
   };
 }

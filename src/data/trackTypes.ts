@@ -4,9 +4,9 @@ export type PlaceableTrackType = 'straight' | 'curve' | 'bridge' | 'tunnel';
 
 export type CellTrackType = PlaceableTrackType | 'start' | 'end';
 
-export type TerrainType = 'grass' | 'river' | 'mountain';
+export type TerrainType = 'grass' | 'river' | 'mountain' | 'valley' | 'ice';
 
-export type WorldId = 'countryside' | 'river' | 'mountain' | 'forest';
+export type WorldId = 'countryside' | 'river' | 'mountain' | 'forest' | 'snowy';
 
 export type RotationStep = 0 | 90 | 180 | 270;
 
@@ -26,7 +26,6 @@ export interface GridCellData {
   z: number;
   terrain: TerrainType;
   piece: TrackPieceInstance | null;
-  /** Whether a player is allowed to build on this cell (false for scenic-only cells if restricted, or true for all open non-fixed cells) */
   buildable: boolean;
 }
 
@@ -40,24 +39,18 @@ export interface SolutionStep {
 export interface LevelDefinition {
   id: number;
   world: WorldId;
-  worldIndex: number; // 1..4
+  worldIndex: number; // 1..5
   levelInWorld: number;
   title: string;
   instruction: string;
   gridSize: 6 | 7;
   start: { x: number; z: number; exitDir: Direction };
   end: { x: number; z: number; entryDir: Direction };
-  /** Terrain overrides (default is 'grass') */
   terrain: Array<{ x: number; z: number; type: TerrainType }>;
-  /** Pre-placed fixed track sections (in addition to start & end stations) */
   fixedTracks: Array<{ x: number; z: number; type: PlaceableTrackType; rotation: RotationStep }>;
-  /** Exact missing pieces that solve the puzzle */
   solution: SolutionStep[];
-  /** Inventory given to the player (matches solution pieces) */
   inventory: Record<PlaceableTrackType, number>;
-  /** Optional scenic river/mountain extensions outside the track path */
   scenicFeatures?: Array<{ x: number; z: number; type: TerrainType }>;
-  /** Seed for deterministic tree/house/animal placement */
   decorSeed: number;
 }
 
@@ -81,12 +74,12 @@ export const WORLD_THEMES: Record<WorldId, WorldThemeMeta> = {
     id: 'countryside',
     index: 1,
     name: 'Happy Countryside',
-    subtitle: 'Sunny meadows, flowers & cozy villages',
+    subtitle: 'Rolling green hills, windmills, rivers & cozy villages',
     levelRange: [1, 12],
-    skyTop: '#56b4f5',
-    skyHorizon: '#d6f0ff',
-    fogColor: '#cceaff',
-    groundColor: '#76c453',
+    skyTop: '#4eaef5',
+    skyHorizon: '#d4efff',
+    fogColor: '#cdeaff',
+    groundColor: '#6bbf4c',
     accentColor: '#22a052',
     badgeBg: '#e4f7e8',
     badgeText: '#166534',
@@ -95,12 +88,12 @@ export const WORLD_THEMES: Record<WorldId, WorldThemeMeta> = {
     id: 'river',
     index: 2,
     name: 'River Adventure',
-    subtitle: 'Sparkling rivers, wooden bridges & happy ducks',
+    subtitle: 'Winding rivers, waterfalls, lakes, boats & bridges',
     levelRange: [13, 25],
-    skyTop: '#48a8f0',
-    skyHorizon: '#cceeff',
-    fogColor: '#c4e8fb',
-    groundColor: '#67be5a',
+    skyTop: '#44a4f0',
+    skyHorizon: '#cbeeff',
+    fogColor: '#c3e7fa',
+    groundColor: '#5eb855',
     accentColor: '#0284c7',
     badgeBg: '#e0f2fe',
     badgeText: '#075985',
@@ -109,12 +102,12 @@ export const WORLD_THEMES: Record<WorldId, WorldThemeMeta> = {
     id: 'mountain',
     index: 3,
     name: 'Mountain Express',
-    subtitle: 'Alpine pines, stone tunnels & snowy peaks',
+    subtitle: 'Alpine pines, rocky ridges, stone tunnels & snowy peaks',
     levelRange: [26, 38],
-    skyTop: '#6498e8',
-    skyHorizon: '#e1ecff',
-    fogColor: '#d9e7fa',
-    groundColor: '#71ad63',
+    skyTop: '#5f94e8',
+    skyHorizon: '#dfebff',
+    fogColor: '#d7e5fa',
+    groundColor: '#69a65d',
     accentColor: '#c2410c',
     badgeBg: '#ffedd5',
     badgeText: '#9a3412',
@@ -123,15 +116,29 @@ export const WORLD_THEMES: Record<WorldId, WorldThemeMeta> = {
     id: 'forest',
     index: 4,
     name: 'Magical Forest',
-    subtitle: 'Glowing blossoms, butterflies & enchanted rails',
+    subtitle: 'Glowing blossoms, butterflies, enchanted rivers & rainbow rails',
     levelRange: [39, 50],
-    skyTop: '#6d7de6',
-    skyHorizon: '#dfd8ff',
-    fogColor: '#d7d1f7',
-    groundColor: '#4fa876',
+    skyTop: '#6b7ae6',
+    skyHorizon: '#ded7ff',
+    fogColor: '#d5cff7',
+    groundColor: '#48a171',
     accentColor: '#7c3aed',
     badgeBg: '#f3e8ff',
     badgeText: '#5b21b6',
+  },
+  snowy: {
+    id: 'snowy',
+    index: 5,
+    name: 'Snowy Wonderland',
+    subtitle: 'Snow-covered hills, frozen lakes, pine forests & cozy chalets',
+    levelRange: [51, 60],
+    skyTop: '#6cb2f2',
+    skyHorizon: '#ebf6ff',
+    fogColor: '#e4f2ff',
+    groundColor: '#e9f4fc',
+    accentColor: '#0369a1',
+    badgeBg: '#e0f2fe',
+    badgeText: '#0c4a6e',
   },
 };
 
@@ -140,6 +147,7 @@ export const WORLD_LIST: WorldThemeMeta[] = [
   WORLD_THEMES.river,
   WORLD_THEMES.mountain,
   WORLD_THEMES.forest,
+  WORLD_THEMES.snowy,
 ];
 
 export const TRACK_TYPE_META: Record<
